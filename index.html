@@ -98,9 +98,65 @@ fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: colu
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .note { font-size: .92rem; color: var(--muted); border-left: 4px solid var(--sun); padding: 4px 0 4px 12px; }
 /* Player */
-.player { align-items: center; text-align: center; gap: 16px; }
+/* Trainingsscherm: vult precies het scherm, zonder scrollen */
+body.training .topbar { display: none; }
+body.training { overflow: hidden; }
+.player { position: fixed; inset: 0; z-index: 5; background: var(--bg); box-sizing: border-box; height: 100vh; height: 100dvh; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; text-align: center;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  --ring: clamp(92px, 17vh, 190px); }
+.pl-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pl-bar-row { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
+.pl-bar-row .part-label { margin-right: auto; text-align: left; }
+.pl-toggles { display: flex; gap: 6px; }
+.mini { min-height: 36px; padding: 4px 10px; font-size: .8rem; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1.5px solid var(--line); }
+.mini[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.pl-title { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.pl-title h1 { font-size: clamp(1.25rem, 3.4vh, 2rem); }
+.pl-next-up { color: var(--muted); font-size: .95rem; }
+.pl-next-up b { color: var(--ink); }
+.pl-anim { position: relative; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pl-anim .anim { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.pl-anim .fx-svg { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; }
+.pl-anim .fx-cue { font-size: .95rem; min-height: 1.4em; }
+.anim-toggle { position: absolute; top: 6px; right: 6px; }
+.player.no-anim { grid-template-rows: auto auto minmax(0, 1fr); --ring: clamp(140px, 34vh, 300px); }
+.player.no-anim .pl-info { align-content: center; }
+.player.no-anim .pl-mid { flex-direction: column; }
+.player.no-anim .pl-text { text-align: center; align-items: center; }
+.pl-info { display: grid; gap: 10px; min-width: 0; }
+.pl-mid { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.pl-mid .ring { width: var(--ring); flex: none; }
+.pl-mid .ring .num b { font-size: calc(var(--ring) * .3); }
+.pl-mid .ring .num span { font-size: calc(var(--ring) * .075 + 4px); }
+.pl-text { display: flex; flex-direction: column; gap: 6px; text-align: left; max-width: 460px; min-width: 0; }
+.pl-text .level-box { padding: 8px 12px; font-size: .95rem; }
+.pl-text .how { font-size: .95rem; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.player .controls button { min-height: 52px; padding: 8px 10px; }
+.player .next { font-size: .9rem; }
+.confirm-slot:not(:empty) { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 6; max-width: 520px; margin: 0 auto; }
+.confirm-slot .card { box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+@media (max-width: 420px) { .pl-text .how { -webkit-line-clamp: 3; font-size: .9rem; } .pl-text .level-box { font-size: .88rem; } }
+@media (orientation: portrait) and (max-height: 700px) { .pl-text .how { -webkit-line-clamp: 2; } .player .next { display: none; } }
+/* Liggend scherm (MacBook, iPad liggend): animatie links, timer en knoppen rechts */
+@media (orientation: landscape) and (min-width: 700px) {
+  .player { grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "anim head" "anim info";
+    column-gap: 28px; row-gap: 12px; --ring: clamp(120px, 30vh, 280px); padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
+  #ph-top { grid-area: head; } #anim-slot { grid-area: anim; } #ph-bottom { grid-area: info; align-content: center; }
+  .pl-mid { flex-direction: column; }
+  .pl-text { text-align: center; align-items: center; }
+  .player.no-anim { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "head" "anim" "info"; --ring: clamp(140px, 36vh, 320px); }
+  .player.no-anim .pl-mid { flex-direction: row; }
+}
+@media (orientation: landscape) and (min-width: 700px) and (max-height: 560px) {
+  .player { --ring: clamp(90px, 26vh, 160px); }
+  .pl-mid { flex-direction: row; }
+  .pl-text { text-align: left; align-items: stretch; }
+  .pl-text .how { -webkit-line-clamp: 2; }
+  .player .next, .pl-next-up { display: none; }
+}
+@media (min-width: 1400px) and (orientation: landscape) { .player { padding-left: calc((100vw - 1400px) / 2 + 24px); padding-right: calc((100vw - 1400px) / 2 + 24px); } }
 .player .part-label { font-family: var(--font-head); font-weight: 600; color: var(--muted); }
-.player h1 { font-size: 1.9rem; }
 .ring { position: relative; width: min(72vw, 300px); aspect-ratio: 1; max-width: 100%; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke-width: 14; }
@@ -110,9 +166,6 @@ fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: colu
 .ring .num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .ring .num b { font-family: var(--font-head); font-size: clamp(3.2rem, 15vw, 5rem); font-variant-numeric: tabular-nums; line-height: 1; }
 .ring .num span { font-weight: 700; color: var(--muted); }
-.anim-slot { width: 100%; max-width: min(440px, 42vh); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.anim-slot .anim { width: 100%; display: flex; flex-direction: column; gap: 6px; }
-.anim-links { justify-content: center; font-size: .92rem; }
 .player-sec { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .ring.small { width: min(48vw, 210px); }
 .ring.small .num b { font-size: clamp(2.6rem, 11vw, 3.6rem); }
@@ -1128,12 +1181,12 @@ function setAnim(e) {
   stopAnim();
   if (!hasAnim(e)) { slot.innerHTML = ''; return; }
   if (animOn) {
-    slot.innerHTML = `<div class="anim" id="anim-box"></div><div class="row anim-links"><button class="btn-quiet" type="button" id="a-off">Animatie verbergen</button></div>`;
+    slot.innerHTML = `<div class="anim" id="anim-box"></div><button class="mini anim-toggle" type="button" id="a-off">Verbergen</button>`;
     player.anim = Figuur.mount($('#anim-box'), animId(e), { fig: figKind(), label: e.n, speed: lvl(e.c) === 4 && CATKEY[e.c] === 'conditie' ? 1.2 : 1 });
     player.anim.setPaused(player.paused);
     $('#a-off').onclick = () => { animOn = false; store.set('anim', false); setAnim(e); drawPlayer(); };
   } else {
-    slot.innerHTML = `<button class="btn-quiet" type="button" id="a-on">Animatie tonen</button>`;
+    slot.innerHTML = `<button class="mini" type="button" id="a-on">Animatie tonen</button>`;
     $('#a-on').onclick = () => { animOn = true; store.set('anim', true); setAnim(e); drawPlayer(); };
   }
 }
@@ -1256,6 +1309,7 @@ function renderProfile() {
 let player = null, wakeLock = null;
 function stopPlayer() {
   if (player) { clearInterval(player.timer); stopAnim(); player = null; }
+  document.body.classList.remove('training');
   musicStop();
   try { speechSynthesis.cancel(); } catch (e) {}
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -1318,30 +1372,38 @@ function drawPlayer() {
   const nextWork = ph.type === 'work' ? player.flat[ph.idx + 1] : null;
   const title = ph.type === 'prep' ? 'Maak je klaar' : ph.type === 'rest' ? 'Rust' : e.n;
   if (!$('#player-card')) {
-    view.innerHTML = `<div class="card player" id="player-card"><div id="ph-top" class="player-sec"></div><div id="anim-slot" class="anim-slot"></div><div id="ph-bottom" class="player-sec"></div></div>`;
+    view.innerHTML = `<div class="player" id="player-card"><div id="ph-top" class="pl-head"></div><div id="anim-slot" class="pl-anim"></div><div id="ph-bottom" class="pl-info"></div></div>`;
     player.animKey = null;
   }
+  document.body.classList.add('training');
+  $('#player-card').classList.toggle('no-anim', !(animOn && hasAnim(e)));
   $('#ph-top').innerHTML = `
-      <div class="progress-line field"><div class="row" style="justify-content:space-between"><span class="part-label">${esc(ph.step.part)}</span><span class="muted">${Math.min(doneCount + (ph.type === 'work' ? 1 : 0), totalWork)} van ${totalWork}</span></div>
-        <div class="bar"><span style="width:${(doneCount / totalWork) * 100}%"></span></div></div>
-      <p aria-live="polite"><span class="chip c-${k}">${CATNAME[k]}</span></p>
-      <h1>${esc(title)}</h1>
-      ${ph.type !== 'work' ? `<p class="muted" style="font-size:1.1rem">${ph.label ? esc(ph.label) + '<br>' : ''}Hierna: <b style="color:var(--ink)">${esc(e.n)}</b></p>` : ''}`;
+      <div class="pl-bar-row"><span class="part-label">${esc(ph.step.part)}</span><span class="muted">${Math.min(doneCount + (ph.type === 'work' ? 1 : 0), totalWork)} van ${totalWork}</span>
+        <span class="pl-toggles"><button type="button" class="mini" id="t-voice" aria-pressed="${voiceOn}">Spraak</button><button type="button" class="mini" id="t-music" aria-pressed="${musicOn}">Muziek</button></span></div>
+      <div class="bar"><span style="width:${(doneCount / totalWork) * 100}%"></span></div>
+      <div class="pl-title"><span class="chip c-${k}">${CATNAME[k]}</span><h1 aria-live="polite">${esc(title)}</h1></div>
+      ${ph.type !== 'work' ? `<p class="pl-next-up">${ph.label ? esc(ph.label) + ' · ' : ''}Hierna: <b>${esc(e.n)}</b></p>` : ''}`;
+  $('#t-voice').onclick = () => { voiceOn = !voiceOn; store.set('voice', voiceOn); const vt = $('#voice-toggle'); if (vt) vt.checked = voiceOn; if (!voiceOn) { try { speechSynthesis.cancel(); } catch (x) {} } $('#t-voice').setAttribute('aria-pressed', String(voiceOn)); };
+  $('#t-music').onclick = () => { setMusic(!musicOn); $('#t-music').setAttribute('aria-pressed', String(musicOn)); };
   setAnim(e);
   $('#ph-bottom').innerHTML = `
-      <div class="ring${ph.type !== 'work' ? ' rest' : ''}${animOn && hasAnim(e) ? ' small' : ''}">
-        <svg viewBox="0 0 300 300" aria-hidden="true"><circle class="track" cx="150" cy="150" r="130"></circle><circle class="prog" id="prog" cx="150" cy="150" r="130" stroke-dasharray="${CIRC}" stroke-dashoffset="0"></circle></svg>
-        <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
+      <div class="pl-mid">
+        <div class="ring${ph.type !== 'work' ? ' rest' : ''}">
+          <svg viewBox="0 0 300 300" aria-hidden="true"><circle class="track" cx="150" cy="150" r="130"></circle><circle class="prog" id="prog" cx="150" cy="150" r="130" stroke-dasharray="${CIRC}" stroke-dashoffset="0"></circle></svg>
+          <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
+        </div>
+        <div class="pl-text">
+          <div class="level-box">Niveau ${L}: ${esc(e.l[L - 1])}${e.side ? ' · halverwege wisselen' : ''}</div>
+          <p class="how">${esc(e.h)}</p>
+        </div>
       </div>
-      <div class="level-box">Niveau ${L}: ${esc(e.l[L - 1])}${e.side ? ' · halverwege wisselen' : ''}</div>
-      <p class="how">${esc(e.h)}</p>
       <div class="controls">
         <button class="btn-secondary" type="button" id="p-stop">Stoppen</button>
         <button class="btn-primary" type="button" id="p-pause">${player.paused ? 'Verder' : 'Pauze'}</button>
         <button class="btn-secondary" type="button" id="p-skip">Overslaan</button>
       </div>
       ${nextWork ? `<p class="next">Hierna: ${esc(nextWork.ex.n)}</p>` : ''}
-      <div id="confirm-slot"></div>`;
+      <div id="confirm-slot" class="confirm-slot"></div>`;
   $('#p-pause').onclick = togglePause;
   $('#p-skip').onclick = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - Math.max(0, (player.end - Date.now()) / 1000)); enterPhase(player.i + 1); };
   $('#p-stop').onclick = askStop;
@@ -1367,7 +1429,7 @@ function askStop() {
 }
 
 function finishWorkout(complete) {
-  const p = player; clearInterval(p.timer); stopAnim(); musicStop();
+  const p = player; clearInterval(p.timer); stopAnim(); musicStop(); document.body.classList.remove('training');
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
   const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);

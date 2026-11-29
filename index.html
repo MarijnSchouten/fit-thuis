@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E6A70">
+<title>Fit Thuis 60+</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Lexend:wght@500;600;700&display=swap">
+<style>
+/* Layout: one calm column, large type and big touch targets; the timer screen takes over the column during a workout. */
+:root {
+  --bg: #EEF3F4;
+  --surface: #FFFFFF;
+  --ink: #13262B;
+  --muted: #4A6066;
+  --line: #D3DEE1;
+  --accent: #0E6A70;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #D6ECEC;
+  --sun: #E9A21F;
+  --kracht: #2C5BA6;
+  --conditie: #B8442B;
+  --balans: #7448AA;
+  --souplesse: #2A7F50;
+  --font-body: "Atkinson Hyperlegible", Verdana, system-ui, sans-serif;
+  --font-head: "Lexend", "Trebuchet MS", system-ui, sans-serif;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D191C; --surface: #152529; --ink: #E7F0F1; --muted: #9DB2B7; --line: #26393D;
+    --accent: #52B5B8; --accent-ink: #062022; --accent-soft: #173A3C; --sun: #F3BE55;
+    --kracht: #7EA6EA; --conditie: #F08B70; --balans: #B697E6; --souplesse: #6FCB97;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D191C; --surface: #152529; --ink: #E7F0F1; --muted: #9DB2B7; --line: #26393D;
+  --accent: #52B5B8; --accent-ink: #062022; --accent-soft: #173A3C; --sun: #F3BE55;
+  --kracht: #7EA6EA; --conditie: #F08B70; --balans: #B697E6; --souplesse: #6FCB97;
+  color-scheme: dark;
+}
+html { font-size: 112.5%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 1rem; line-height: 1.5; }
+.wrap { max-width: 760px; margin: 0 auto; padding-block: 20px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 20px; }
+h1, h2, h3 { font-family: var(--font-head); line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.6rem; font-weight: 700; }
+h2 { font-size: 1.25rem; font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 0; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { font-family: var(--font-head); font-weight: 700; font-size: 1.15rem; color: var(--accent); letter-spacing: .01em; }
+.muted { color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.banner { background: var(--accent-soft); border-radius: var(--radius); padding: 16px 18px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+button, .btn { font: inherit; font-family: var(--font-head); font-weight: 600; font-size: 1rem; border-radius: 12px; border: 2px solid transparent;
+  padding: 14px 22px; min-height: 56px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-secondary { background: transparent; color: var(--accent); border-color: var(--accent); }
+.btn-quiet { background: transparent; color: var(--muted); border-color: var(--line); min-height: 48px; padding: 10px 16px; }
+.btn-big { font-size: 1.2rem; min-height: 68px; width: 100%; }
+button:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.row > * { flex: 1 1 auto; }
+.eyebrow { font-family: var(--font-head); font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1.5px solid currentColor; white-space: nowrap; }
+.c-kracht { color: var(--kracht); } .c-conditie { color: var(--conditie); } .c-balans { color: var(--balans); } .c-souplesse { color: var(--souplesse); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat b { font-family: var(--font-head); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.bar { height: 12px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.day { border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; min-width: 0; }
+.day.today { border: 2px solid var(--accent); }
+.day .dn { font-family: var(--font-head); font-weight: 600; font-size: .85rem; }
+.day .dot { width: 12px; height: 12px; border-radius: 50%; }
+.day .done { font-size: .8rem; color: var(--souplesse); font-weight: 700; min-height: 1.2em; }
+.parts { display: flex; flex-direction: column; gap: 16px; }
+.part ol { margin: 6px 0 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 4px; }
+.part li { padding-left: 4px; }
+.part li span { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Form */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label, .field legend { font-weight: 700; }
+input[type="text"], input[type="number"], select { font: inherit; font-size: 1.05rem; padding: 12px 14px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); min-height: 52px; width: 100%; box-sizing: border-box; }
+fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices label { flex: 1 1 140px; border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; display: flex; gap: 10px; align-items: center; font-weight: 400; min-height: 52px; }
+.choices input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.choices label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.note { font-size: .92rem; color: var(--muted); border-left: 4px solid var(--sun); padding: 4px 0 4px 12px; }
+/* Player */
+.player { align-items: center; text-align: center; gap: 16px; }
+.player .part-label { font-family: var(--font-head); font-weight: 600; color: var(--muted); }
+.player h1 { font-size: 1.9rem; }
+.ring { position: relative; width: min(72vw, 300px); aspect-ratio: 1; max-width: 100%; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 14; }
+.ring .track { stroke: var(--line); }
+.ring .prog { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+.ring.rest .prog { stroke: var(--sun); }
+.ring .num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring .num b { font-family: var(--font-head); font-size: clamp(3.2rem, 15vw, 5rem); font-variant-numeric: tabular-nums; line-height: 1; }
+.ring .num span { font-weight: 700; color: var(--muted); }
+.video-slot { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.video { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--line); }
+.video iframe { width: 100%; height: 100%; border: 0; display: block; }
+.video-links { justify-content: center; font-size: .92rem; }
+.video-links > * { flex: 0 1 auto; }
+.video-links a { color: var(--accent); font-weight: 700; }
+.player-sec { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.ring.small { width: min(48vw, 210px); }
+.ring.small .num b { font-size: clamp(2.6rem, 11vw, 3.6rem); }
+.level-box { background: var(--accent-soft); border-radius: 12px; padding: 12px 16px; font-weight: 700; max-width: 520px; }
+.how { max-width: 520px; font-size: 1.05rem; }
+.progress-line { width: 100%; }
+.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.next { color: var(--muted); }
+.confirm { border: 2px solid var(--sun); }
+.rpe { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.rpe button { min-height: 60px; padding: 8px; background: var(--surface); color: var(--ink); border: 2px solid var(--line); font-size: 1.2rem; }
+.rpe button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.rpe-scale { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); gap: 8px; }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; flex-wrap: wrap; }
+.list li span:last-child { font-variant-numeric: tabular-nums; color: var(--muted); }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+@media (max-width: 480px) {
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat b { font-size: 1.25rem; }
+  .day .dn { font-size: .75rem; }
+  .card { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .ring .prog { transition: none; } }
+</style>
+<style>
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; -webkit-text-size-adjust: 100%; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="wrap" id="app">
+  <div class="topbar">
+    <span class="brand">Fit Thuis 60+</span>
+    <div class="row" style="flex:0 0 auto">
+      <label class="toggle"><input type="checkbox" id="voice-toggle" checked> Spraak</label>
+      <button class="btn-quiet" id="nav-profile" type="button">Profiel</button>
+    </div>
+  </div>
+  <main id="view" class="wrap" style="padding:0;max-width:none"></main>
+</div>
+
+<script>
+/* ---------- Oefeningen (uit het document "trainingsopbouw en oefeningen") ---------- */
+const EX = [
+  {id:'stoel', n:'Opstaan uit stoel', c:'onder', h:'Zit voor op een stevige stoel, voeten op heupbreedte. Sta rustig op en ga gecontroleerd weer zitten.', l:['Met hulp van je handen','Armen gekruist voor de borst','Armen gekruist, in 3 tellen zakken']},
+  {id:'squat', n:'Squat bij aanrecht', c:'onder', h:'Houd het aanrecht vast. Duw je billen naar achter alsof je gaat zitten, knieën boven je tenen.', l:['Kwart squat','Halve squat','Diepe squat, langzaam omhoog']},
+  {id:'kuit', n:'Kuitheffen', c:'onder', h:'Ga op je tenen staan en zak langzaam terug. Houd je romp recht.', l:['Met steun van het aanrecht','Zonder steun','Op één been, met steun']},
+  {id:'zijbeen', n:'Zijwaarts been heffen', c:'onder', h:'Til je gestrekte been opzij en zet het rustig terug. Romp blijft recht.', l:['Met steun','Zonder steun','Langzaam, 2 tellen boven']},
+  {id:'achterbeen', n:'Been naar achter', c:'onder', h:'Til je gestrekte been naar achter en span je bil aan. Niet hol trekken.', l:['Met steun','Zonder steun','Met pauze bovenin']},
+  {id:'uitval', n:'Uitvalspas', c:'onder', h:'Stap naar voren en laat je achterste knie zakken. Duw terug naar de start.', l:['Kleine stap, met steun','Normale stap','Wisselend links en rechts']},
+  {id:'step', n:'Stepje op traptree', c:'onder', h:'Stap op de onderste traptree en weer af. Wissel van voorste been.', l:['Leuning vasthouden','Zonder leuning','In een vlotter tempo']},
+  {id:'brug', n:'Bruggetje', c:'onder', h:'Lig op je rug met gebogen knieën. Til je billen op tot je lichaam een rechte lijn is.', l:['Op en neer','5 tellen vasthouden','Op één been']},
+  {id:'pushup', n:'Push-up tegen muur', c:'boven', h:'Handen op schouderhoogte tegen de muur. Buig je ellebogen en breng je borst naar de muur.', l:['Dicht bij de muur','Verder van de muur','Tegen het aanrecht']},
+  {id:'armheffen', n:'Armen heffen met flessen', c:'boven', h:'Hef je armen gestrekt naar voren tot schouderhoogte en laat ze rustig zakken.', l:['Zonder gewicht','Flesjes van 0,5 liter','Flessen van 1,5 liter']},
+  {id:'curl', n:'Bicepscurl', c:'boven', h:'Ellebogen langs je lichaam. Breng de flessen naar je schouders en laat ze rustig zakken.', l:['Flesjes van 0,5 liter','Flessen van 1 liter','Flessen van 1,5 liter']},
+  {id:'roei', n:'Roeien met flessen', c:'boven', h:'Buig licht voorover met rechte rug. Trek je ellebogen naar achter.', l:['Flesjes van 0,5 liter','Flessen van 1 liter','Flessen van 1,5 liter']},
+  {id:'druk', n:'Boven het hoofd drukken', c:'boven', h:'Start met de flessen bij je schouders en druk ze omhoog tot je armen gestrekt zijn.', l:['Zittend','Staand','Staand, zwaardere flessen']},
+  {id:'dip', n:'Triceps dip op stoel', c:'boven', h:'Handen op de zitting naast je billen. Buig je ellebogen en duw je weer omhoog.', l:['Voeten dichtbij','Voeten verder weg','Dieper zakken']},
+  {id:'schouderblad', n:'Schouderbladen knijpen', c:'boven', h:'Trek je schouderbladen naar elkaar toe, houd 3 tellen vast en ontspan.', l:['Zittend','Staand','Armen gestrekt opzij']},
+  {id:'knieheffen', n:'Zittend knie heffen', c:'core', h:'Zit rechtop zonder tegen de leuning te hangen. Til je knie richting borst.', l:['Om en om','Beide knieën tegelijk','Langzaam, 2 tellen boven']},
+  {id:'draaien', n:'Zittend draaien', c:'core', h:'Zit rechtop, handen gevouwen voor je borst. Draai je romp rustig naar links en rechts.', l:['Zonder gewicht','Met een fles in je handen','In een vlotter tempo']},
+  {id:'plank', n:'Plank tegen aanrecht', c:'core', h:'Onderarmen op het aanrecht, stap naar achter tot je lichaam een rechte lijn is. Blijf rustig ademen.', l:['15 seconden vasthouden, dan rust','Hele tijd vasthouden','Handen op de zitting van een stoel']},
+  {id:'kever', n:'Dode kever', c:'core', h:'Lig op je rug, armen omhoog, knieën gebogen boven je heupen. Strek tegengestelde arm en been.', l:['Alleen armen','Arm en been','Heel langzaam']},
+  {id:'vogelhond', n:'Vogel-hond', c:'core', h:'Op handen en knieën. Strek tegengestelde arm en been, rug blijft recht.', l:['Alleen een been','Arm en been','3 tellen vasthouden']},
+  {id:'zijbuig', n:'Staand zijwaarts buigen', c:'core', h:'Laat je hand langs je been omlaag glijden en kom rustig terug. Wissel van kant.', l:['Zonder gewicht','Met een fles','Langer onderin blijven']},
+  {id:'marcheren', n:'Marcheren op de plaats', c:'cardio', h:'Til afwisselend je knieën op en zwaai je armen mee.', l:['Zittend','Staand','Hoge knieën']},
+  {id:'staptik', n:'Stap-tik opzij', c:'cardio', h:'Stap opzij, tik je andere voet bij en ga de andere kant op. Houd een ritme aan.', l:['Rustig tempo','Met armbewegingen','Dubbele stap']},
+  {id:'hielen', n:'Hielen naar billen', c:'cardio', h:'Breng afwisselend je hiel naar je bil.', l:['Met steun','Zonder steun','Vlotter tempo']},
+  {id:'boksen', n:'Bokspassen', c:'cardio', h:'Stoot afwisselend je armen naar voren, licht verend in je knieën.', l:['Zittend','Staand','Met stapjes erbij']},
+  {id:'jack', n:'Jumping jack zonder sprong', c:'cardio', h:'Stap opzij en breng tegelijk je armen omhoog. Terug naar het midden en wissel.', l:['Alleen armen','Armen en stap','Vlotter tempo']},
+  {id:'knieelleboog', n:'Knie naar elleboog', c:'cardio', h:'Breng je knie omhoog naar de tegenovergestelde elleboog.', l:['Zittend','Staand','Vlotter tempo']},
+  {id:'schaats', n:'Schaatspas', c:'cardio', h:'Stap zijwaarts over, licht voorovergebogen, alsof je schaatst.', l:['Kleine passen','Grotere passen','Met armzwaai']},
+  {id:'wandelen', n:'Snelwandelen in huis', c:'cardio', h:'Loop stevig door, in de gang of een rondje door de kamer.', l:['Rustig doorlopen','Stevig doorlopen','Met hoge knieën']},
+  {id:'trap', n:'Traplopen', c:'cardio', h:'Loop de trap op en af, met de leuning binnen bereik.', l:['Eén keer op en af','Twee keer op en af','In een vlotter tempo']},
+  {id:'eenbeen', n:'Op één been staan', c:'balans', side:true, h:'Til één voet net van de grond. Kijk naar een vast punt. Halverwege wissel je van been.', l:['Met steun van het aanrecht','Eén vingertop op het aanrecht','Zonder steun']},
+  {id:'koord', n:'Koorddansen', c:'balans', h:'Loop in een rechte lijn en zet je hiel steeds direct voor je tenen.', l:['Langs de muur','Vrij lopen','Ook achteruit']},
+  {id:'tandem', n:'Tandemstand', c:'balans', side:true, h:'Zet je voeten precies achter elkaar en sta stil. Halverwege wissel je de voorste voet.', l:['Met steun','Zonder steun','Ogen dicht, steun binnen bereik']},
+  {id:'verplaatsen', n:'Gewicht verplaatsen', c:'balans', h:'Verplaats je gewicht rustig van voet naar voet, en daarna van voor naar achter.', l:['Kleine bewegingen','Grote bewegingen','Op je tenen']},
+  {id:'klok', n:'Klok-reiken', c:'balans', side:true, h:'Sta op één been en tik met je andere voet rondom op de grond, als de cijfers van een klok.', l:['Met steun','Zonder steun','Verder reiken']},
+  {id:'opstalopen', n:'Opstaan en lopen', c:'balans', h:'Sta op uit de stoel, loop 3 meter, draai om en ga weer zitten.', l:['Rustig','Vlot','Met een omweg om een obstakel']},
+  {id:'schouderrol', n:'Schouderrollen', c:'souplesse', h:'Draai je schouders in grote cirkels naar achter.', l:['Kleine cirkels','Grote cirkels','Met armen mee']},
+  {id:'nek', n:'Nekdraaien', c:'souplesse', h:'Draai je hoofd langzaam naar links en naar rechts. Niet forceren.', l:['Kleine beweging','Iets verder','2 tellen vasthouden']},
+  {id:'armcirkel', n:'Armcirkels', c:'souplesse', h:'Strek je armen opzij en maak cirkels. Halverwege draai je om.', l:['Kleine cirkels','Grote cirkels','Beide richtingen']},
+  {id:'heup', n:'Heupcirkels', c:'souplesse', h:'Handen op je heupen. Draai rustige cirkels met je bekken.', l:['Kleine cirkels','Grote cirkels','Heel langzaam']},
+  {id:'hamstring', n:'Hamstringrek zittend', c:'souplesse', side:true, stretch:true, h:'Zit voor op de stoel, één been gestrekt met de hiel op de grond. Buig licht voorover met rechte rug.', l:['Klein beetje voorover','Verder voorover','Langer vasthouden']},
+  {id:'kuitrek', n:'Kuitrek tegen muur', c:'souplesse', side:true, stretch:true, h:'Handen tegen de muur, één been naar achter met de hiel op de grond. Leun naar voren.', l:['Kleine stap','Grotere stap','Langer vasthouden']},
+  {id:'bovenbeen', n:'Bovenbeenrek staand', c:'souplesse', side:true, stretch:true, h:'Houd je vast en breng je hiel naar je bil. Knieën naast elkaar.', l:['Met handdoek om je enkel','Met je hand','Zonder steun']},
+  {id:'borst', n:'Borst openen', c:'souplesse', stretch:true, h:'Vouw je handen achter je rug en duw je borst naar voren.', l:['Klein','Verder','Armen hoger']},
+  {id:'katkoe', n:'Kat-koe zittend', c:'souplesse', stretch:true, h:'Maak je rug afwisselend bol en hol, rustig op je ademhaling.', l:['Zittend','Op handen en knieën','Heel langzaam']},
+  {id:'adem', n:'Rustige buikademhaling', c:'souplesse', h:'Adem 4 tellen in door je neus en 6 tellen uit door je mond.', l:['Zittend','Zittend, ogen dicht','Liggend']}
+];
+const EXBY = Object.fromEntries(EX.map(e => [e.id, e]));
+const CATKEY = {onder:'kracht', boven:'kracht', core:'kracht', cardio:'conditie', balans:'balans', souplesse:'souplesse'};
+const CATNAME = {kracht:'Kracht', conditie:'Conditie', balans:'Balans', souplesse:'Souplesse'};
+const WORK = {1:30, 2:40, 3:50};
+const REST = {1:30, 2:20, 3:15};
+const WARM = ['schouderrol','armcirkel','heup','marcheren','staptik','nek'];
+const STRETCH = ['hamstring','kuitrek','bovenbeen','borst','katkoe'];
+// 0 = zondag
+const PLANS = {
+  1:{name:'Kracht onderlichaam + balans', blocks:[['onder',5],['balans',3]], rounds:2},
+  2:{name:'Conditie: intervallen', blocks:[['cardio',6]], rounds:3},
+  3:{name:'Kracht bovenlichaam + core', blocks:[['boven',4],['core',3]], rounds:2},
+  4:{name:'Souplesse + balans', blocks:[['balans',4],['souplesse',5]], rounds:1, gentle:true},
+  5:{name:'Kracht hele lichaam', blocks:[['onder',3],['boven',3],['core',2]], rounds:2},
+  6:{name:'Conditie: langer en gelijkmatig', blocks:[['cardio',6]], rounds:3, extra:15},
+  0:{name:'Herstel: lichte mobiliteit', blocks:[], rounds:0, recovery:true}
+};
+const DAYSHORT = ['zo','ma','di','wo','do','vr','za'];
+
+/* ---------- Opslag (per apparaat; synchronisatie volgt in stap 4) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('fit60.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const EXAMPLE = {name:'', example:true, levels:{kracht:2, conditie:2, balans:2, souplesse:2}, bonus:{kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog:{}};
+let profile = store.get('profile', null);
+let history = store.get('history', []);
+let usage = store.get('usage', {});
+let voiceOn = store.get('voice', true);
+
+/* ---------- Hulpjes ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fmtMin = s => Math.round(s / 60);
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hash(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+const P = () => profile || EXAMPLE;
+const GOALS = [['fit','Fitter worden'],['sterk','Sterker worden'],['afvallen','Afvallen'],['soepel','Soepeler worden']];
+const OLDGOAL = {1:'fit', 2:'sterk', 3:'afvallen', 4:'soepel'};
+function goalList() {
+  const a = (profile && profile.answers) || {};
+  if (Array.isArray(a.goals)) return a.goals;
+  return a.goal ? [OLDGOAL[a.goal]] : [];
+}
+const lvl = cat => P().levels[CATKEY[cat]] || 2;
+const bonus = cat => (P().bonus || {})[CATKEY[cat]] || 0;
+
+/* ---------- Training samenstellen ---------- */
+function buildWorkout(date) {
+  const key = dayKey(date);
+  const shuffle = store.get('shuffle.' + key, 0);
+  const rng = mulberry32(hash(key + ':' + shuffle));
+  const plan = PLANS[date.getDay()];
+  const goals = new Set(goalList());
+  const used = new Set();
+  const pick = (cat, n, pool) => {
+    const cands = (pool || EX.filter(e => e.c === cat)).map(e => typeof e === 'string' ? EXBY[e] : e)
+      .filter(e => !used.has(e.id) && e.id !== 'adem');
+    cands.forEach(e => e._k = (usage[e.id] || 0) + rng() * 2 * 86400000);
+    cands.sort((a, b) => a._k - b._k);
+    const out = cands.slice(0, n); out.forEach(e => used.add(e.id)); return out;
+  };
+  const parts = [];
+  // Warming-up
+  const warm = WARM.map(id => EXBY[id]);
+  warm.forEach(e => used.add(e.id));
+  parts.push({label:'Warming-up', steps: warm.map(e => ({ex:e, dur:45, rest:5}))});
+  // Kern
+  if (plan.recovery) {
+    const extra = pick('souplesse', 4, STRETCH.concat(['katkoe']));
+    parts.push({label:'Rustige beweging', steps: extra.map(e => ({ex:e, dur:45, rest:10}))});
+  } else {
+    const chosen = [];
+    let krachtPlus = goals.has('sterk') ? 1 : 0;
+    plan.blocks.forEach(([cat, n]) => {
+      let m = n;
+      if (CATKEY[cat] === 'kracht' && krachtPlus) { m += krachtPlus; krachtPlus = 0; }
+      if (cat === 'cardio' && goals.has('fit')) m += 1;
+      chosen.push(...pick(cat, m, cat === 'souplesse' ? EX.filter(e => e.c === 'souplesse' && !WARM.includes(e.id)) : null));
+    });
+    // Afvallen: op krachtdagen een extra conditieoefening om de ronde af te sluiten
+    if (goals.has('afvallen') && plan.blocks.some(([c]) => CATKEY[c] === 'kracht')) chosen.push(...pick('cardio', 1));
+    for (let r = 1; r <= plan.rounds; r++) {
+      const steps = chosen.map(e => {
+        const k = CATKEY[e.c], L = lvl(e.c);
+        const gentle = k === 'balans' || k === 'souplesse';
+        const dur = (gentle ? 40 : WORK[L]) + bonus(e.c) + (plan.extra && !gentle ? plan.extra : 0) + (k === 'conditie' && goals.has('afvallen') ? 10 : 0);
+        const rest = gentle ? 10 : REST[L];
+        return {ex:e, dur, rest};
+      });
+      steps[steps.length - 1].rest = r < plan.rounds ? 60 : 0;
+      steps[steps.length - 1].restLabel = r < plan.rounds ? 'Even pauze. Drink wat water.' : '';
+      parts.push({label: plan.rounds > 1 ? `Kern, ronde ${r} van ${plan.rounds}` : 'Kern', steps});
+    }
+  }
+  // Cooling-down
+  const soepel = goals.has('soepel');
+  const cool = pick('souplesse', soepel ? 5 : 4, STRETCH.filter(id => !used.has(id)));
+  const coolSteps = cool.map(e => ({ex:e, dur: soepel ? 50 : 40, rest:5}));
+  coolSteps.push({ex:EXBY.adem, dur:60, rest:0});
+  parts.push({label:'Cooling-down', steps: coolSteps});
+  // Overgangen tussen delen
+  parts.forEach((p, i) => { const last = p.steps[p.steps.length - 1]; if (i < parts.length - 1 && !last.rest) last.rest = 15; });
+  const total = parts.reduce((s, p) => s + p.steps.reduce((t, st) => t + st.dur + st.rest, 0), 0) + 10;
+  return {key, focus: plan.name, parts, total};
+}
+
+/* ---------- Statistieken ---------- */
+function weekStart(d) { const x = new Date(d); const off = (x.getDay() + 6) % 7; x.setDate(x.getDate() - off); x.setHours(0,0,0,0); return x; }
+function stats() {
+  const now = new Date(); const ws = weekStart(now);
+  const week = history.filter(h => new Date(h.date + 'T12:00') >= ws);
+  const weekMin = week.reduce((s, h) => s + h.minutes, 0);
+  const days = new Set(history.map(h => h.date));
+  let streak = 0; const d = new Date(now);
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+  return {weekMin, streak, total: history.length, days};
+}
+
+/* ---------- Spraak en geluid ---------- */
+let nlVoice = null, audioCtx = null;
+function loadVoices() {
+  try { const vs = speechSynthesis.getVoices(); nlVoice = vs.find(v => /^nl(-|_)NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null; } catch (e) {}
+}
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function say(t, interrupt = true) {
+  if (!voiceOn || !('speechSynthesis' in window)) return;
+  try { if (interrupt) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) {}
+}
+function beep(freq = 880, len = 0.15) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.25, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + len);
+    o.start(); o.stop(audioCtx.currentTime + len);
+  } catch (e) {}
+}
+
+/* ---------- Schermen ---------- */
+const view = $('#view');
+function catChips(steps) {
+  const keys = [...new Set(steps.map(s => CATKEY[s.ex.c]))];
+  return keys.map(k => `<span class="chip c-${k}">${CATNAME[k]}</span>`).join(' ');
+}
+const VIDEO = {
+  stoel:'6-5DGqdA7lA', squat:'dkzgOJdAo_Y', kuit:'CmTa5K9meXQ', zijbeen:'HT7_uRcPUDw', achterbeen:'Ayfg6sEzA8Y', uitval:'uqMSltZ2ys8',
+  step:'_YnshGZJwIs', brug:'GeSk3osq-1I', pushup:'PkFu8ee6IuY', armheffen:'XFOYJamX4vs', curl:'XTzhGGInABk', roei:'cTaiH9I4jhg',
+  druk:'FlarMzGhA-w', dip:'KwnAzS-oN6c', schouderblad:'5Q0YUGWykkU', knieheffen:'GXPCSeFYJPI', draaien:'TIA_A126H7o', plank:'QUn-3Sx-2_w',
+  kever:'zAhEhk5gQUQ', vogelhond:'4LkJ15zyUXg', zijbuig:'Vko-SJok-fk', marcheren:'u1gmWFvEluM', staptik:'x319EWlZvuo', hielen:'fM9Dlej4Mug',
+  boksen:'IG8ni04dtgM', jack:'1viJmu-fipI', knieelleboog:'FzH5nGwYQMA', wandelen:'SPTWBCwAZEs', trap:'W66Ad5OfwRI',
+  eenbeen:'QT5d4tTXW6U', koord:'z_GKdFf3qv4', tandem:'U8lBihKCcIc', verplaatsen:'DkXw7Dz6IAY', klok:'tN7baCymcTE', opstalopen:'dsTfqk9ZTiw',
+  schouderrol:'Os_VOKPUbFk', nek:'GOanspvMlZQ', armcirkel:'cU1reGQMJno', heup:'OvJMG4_nMFc', hamstring:'E5aUb73j4g4', kuitrek:'YTYQo4WvJHA',
+  bovenbeen:'v7DtYL2nTxg', borst:'UdU4XnU855Q', katkoe:'PMxA3xlFpAk', adem:'kLGG4hr9F7k'
+};
+// Ingesloten video's werken alleen op het eigen webadres; in de testomgeving tonen we een link.
+const EMBED = /github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+let videoOn = store.get('video', true);
+function setVideo(e) {
+  const slot = $('#video-slot'); if (!slot || !player) return;
+  const id = VIDEO[e.id];
+  const key = e.id + ':' + videoOn;
+  if (player.videoId === key) return;
+  player.videoId = key;
+  const ytLink = id ? `https://www.youtube.com/watch?v=${id}` : videoLink(e);
+  if (EMBED && id && videoOn) {
+    const src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&rel=0&playsinline=1&modestbranding=1`;
+    slot.innerHTML = `<div class="video"><iframe src="${src}" title="Video: ${esc(e.n)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+      <div class="row video-links"><a href="${ytLink}" target="_blank" rel="noopener">Video werkt niet? Open op YouTube</a><button class="btn-quiet" type="button" id="v-off">Video verbergen</button></div>`;
+    $('#v-off').onclick = () => { videoOn = false; store.set('video', false); setVideo(e); };
+  } else if (EMBED && id) {
+    slot.innerHTML = `<button class="btn-quiet" type="button" id="v-on">Video tonen</button>`;
+    $('#v-on').onclick = () => { videoOn = true; store.set('video', true); setVideo(e); };
+  } else {
+    slot.innerHTML = `<a class="btn btn-quiet" href="${ytLink}" target="_blank" rel="noopener">Voorbeeldvideo bekijken (YouTube)</a>`;
+  }
+}
+function videoLink(e) { return `https://www.youtube.com/results?search_query=${encodeURIComponent(e.n + ' oefening senioren')}`; }
+
+function renderHome() {
+  stopPlayer();
+  const today = new Date();
+  const w = buildWorkout(today);
+  const st = stats();
+  const doneToday = st.days.has(w.key);
+  const allSteps = w.parts.flatMap(p => p.steps);
+  const ws = weekStart(today);
+  const name = profile && profile.name ? `, ${esc(profile.name)}` : '';
+  const weekHtml = [1,2,3,4,5,6,0].map((dow, i) => {
+    const d = new Date(ws); d.setDate(ws.getDate() + i);
+    const plan = PLANS[dow]; const k = plan.recovery ? 'souplesse' : CATKEY[plan.blocks[0][0]];
+    const isToday = dayKey(d) === w.key;
+    return `<div class="day${isToday ? ' today' : ''}" title="${esc(plan.name)}"><span class="dn">${DAYSHORT[dow]}</span><span class="dot" style="background:var(--${k})"></span><span class="done">${st.days.has(dayKey(d)) ? '✓' : ''}</span></div>`;
+  }).join('');
+  view.innerHTML = `
+    ${!profile ? `<div class="banner"><p><b>Dit is een voorbeeldtraining op niveau 2.</b> Maak je profiel aan voor een training op jouw niveau.</p><button class="btn-primary" type="button" data-go="profile">Profiel aanmaken</button></div>` : ''}
+    <div class="card">
+      <p class="eyebrow">${today.toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'})}</p>
+      <h1>Goedendag${name}</h1>
+      <p class="muted">Training van vandaag: <b style="color:var(--ink)">${esc(w.focus)}</b></p>
+      <div class="chips">${catChips(allSteps)}</div>
+      <p><b>${fmtMin(w.total)} minuten</b> <span class="muted">· ${new Set(allSteps.map(s => s.ex.id)).size} oefeningen</span></p>
+      ${doneToday ? `<p class="note">Je hebt vandaag al getraind. Goed bezig! Je kunt de training gerust nog eens doen.</p>` : ''}
+      <button class="btn-primary btn-big" type="button" id="start">Start training</button>
+      <details>
+        <summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Bekijk alle oefeningen</summary>
+        <div class="parts" style="margin-top:8px">
+          ${w.parts.map(p => `<div class="part"><h3>${esc(p.label)}</h3><ol>${p.steps.map(s => `<li>${esc(s.ex.n)} <span>${s.dur} s</span></li>`).join('')}</ol></div>`).join('')}
+        </div>
+      </details>
+      <button class="btn-quiet" type="button" id="reshuffle">Andere oefeningen kiezen</button>
+    </div>
+    <div class="card">
+      <h2>Deze week</h2>
+      <div class="week">${weekHtml}</div>
+      <div class="stats">
+        <div class="stat"><b>${st.weekMin}</b><span class="muted">min deze week</span></div>
+        <div class="stat"><b>${st.streak}</b><span class="muted">dagen op rij</span></div>
+        <div class="stat"><b>${st.total}</b><span class="muted">trainingen</span></div>
+      </div>
+      <div class="field"><span class="muted">Weekdoel: 150 minuten bewegen</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${st.weekMin}"><span style="width:${Math.min(100, st.weekMin / 1.5)}%"></span></div></div>
+      ${history.length ? `<h3>Laatste trainingen</h3><ul class="list">${history.slice(-5).reverse().map(h => `<li><span>${new Date(h.date + 'T12:00').toLocaleDateString('nl-NL', {weekday:'short', day:'numeric', month:'short'})} · ${esc(h.focus)}</span><span>${h.minutes} min · zwaarte ${h.rpe}/10</span></li>`).join('')}</ul>` : `<p class="muted">Nog geen trainingen. Na je eerste training zie je hier je voortgang.</p>`}
+    </div>
+    ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}</div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}<p class="muted">Niveaus passen zich automatisch aan op hoe zwaar je de trainingen vindt.</p></div>` : ''}
+  `;
+  $('#start').onclick = () => startPlayer(w);
+  $('#reshuffle').onclick = () => { store.set('shuffle.' + w.key, store.get('shuffle.' + w.key, 0) + 1); renderHome(); };
+  view.querySelectorAll('[data-go="profile"]').forEach(b => b.onclick = renderProfile);
+}
+
+function renderProfile() {
+  stopPlayer();
+  const p = profile || {};
+  const a = p.answers || {};
+  const radios = (name, opts, val) => `<div class="choices">${opts.map((o, i) => `<label><input type="radio" name="${name}" id="${name}-${i}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''} required> ${o}</label>`).join('')}</div>`;
+  view.innerHTML = `
+    <form class="card" id="pf">
+      <h1>${profile ? 'Profiel aanpassen' : 'Profiel aanmaken'}</h1>
+      <p class="muted">Met deze vragen bepaalt de app je startniveau voor kracht, conditie, balans en souplesse.</p>
+      <div class="field"><label for="pf-name">Voornaam</label><input type="text" id="pf-name" value="${esc(p.name || '')}" autocomplete="given-name"></div>
+      <div class="grid2">
+        <div class="field"><label for="pf-age">Leeftijd</label><input type="number" id="pf-age" min="50" max="100" value="${esc(p.age || '')}" inputmode="numeric"></div>
+        <div class="field"><label for="pf-len">Lengte (cm)</label><input type="number" id="pf-len" min="130" max="210" value="${esc(p.length || '')}" inputmode="numeric"></div>
+        <div class="field"><label for="pf-kg">Gewicht (kg)</label><input type="number" id="pf-kg" min="35" max="200" step="0.1" value="${esc(p.weight || '')}" inputmode="decimal"></div>
+      </div>
+      <fieldset><legend>Hoe actief ben je nu?</legend>${radios('act', ['Weinig', 'Gemiddeld', 'Sportief'], a.act)}</fieldset>
+      <fieldset><legend>Hoeveel push-ups tegen het aanrecht kun je achter elkaar?</legend>${radios('push', ['0 tot 5', '6 tot 15', 'Meer dan 15'], a.push)}</fieldset>
+      <fieldset><legend>Kun je 10 keer achter elkaar zonder handen opstaan uit een stoel?</legend>${radios('chair', ['Nee', 'Met moeite', 'Makkelijk'], a.chair)}</fieldset>
+      <fieldset><legend>Kun je 20 seconden op één been staan?</legend>${radios('leg', ['Nee', 'Met steun', 'Ja, zonder steun'], a.leg)}</fieldset>
+      <fieldset><legend>Wat zijn je doelen? <span class="muted" style="font-weight:400">(kies er een of meer)</span></legend><div class="choices">${GOALS.map(([k, t]) => `<label><input type="checkbox" name="goals" id="goal-${k}" value="${k}" ${goalList().includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: extra conditieoefening. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
+      <p class="note">Overleg eerst met je huisarts bij hart- of longklachten of na een operatie. Stop direct bij pijn op de borst, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
+      <div class="row">
+        <button class="btn-primary" type="submit">Opslaan</button>
+        <button class="btn-secondary" type="button" id="pf-cancel">Terug</button>
+      </div>
+    </form>`;
+  $('#pf-cancel').onclick = renderHome;
+  $('#pf').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const f = ev.target; const g = n => Number((f.querySelector(`input[name="${n}"]:checked`) || {}).value || 2);
+    const goals = [...f.querySelectorAll('input[name="goals"]:checked')].map(x => x.value);
+    const ans = {act:g('act'), push:g('push'), chair:g('chair'), leg:g('leg'), goals};
+    const levels = {
+      kracht: Math.round((ans.push + ans.chair) / 2),
+      conditie: ans.act,
+      balans: ans.leg,
+      souplesse: ans.act >= 2 ? 2 : 1
+    };
+    const prev = profile;
+    profile = {
+      name: $('#pf-name').value.trim(), age: $('#pf-age').value, length: $('#pf-len').value, weight: $('#pf-kg').value,
+      answers: ans, levels: prev && prev.answers && ['act','push','chair','leg'].every(k => prev.answers[k] === ans[k]) ? prev.levels : levels,
+      bonus: prev && prev.bonus ? prev.bonus : {kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog: prev ? prev.rpeLog || {} : {},
+      weights: prev && prev.weights ? prev.weights : []
+    };
+    if (profile.weight) {
+      const t = dayKey(new Date()); profile.weights = profile.weights.filter(x => x.date !== t); profile.weights.push({date:t, kg:Number(profile.weight)});
+    }
+    store.set('profile', profile);
+    renderHome();
+  });
+}
+
+/* ---------- Speler met timer ---------- */
+let player = null, wakeLock = null;
+function stopPlayer() {
+  if (player) { clearInterval(player.timer); player = null; }
+  try { speechSynthesis.cancel(); } catch (e) {}
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+
+function startPlayer(w) {
+  stopPlayer();
+  beep(660, 0.05); // ontgrendelt geluid na de klik
+  keepAwake();
+  const phases = [];
+  const flat = w.parts.flatMap(p => p.steps.map(s => ({...s, part:p.label})));
+  phases.push({type:'prep', dur:10, step:flat[0]});
+  flat.forEach((s, i) => {
+    phases.push({type:'work', dur:s.dur, step:s, idx:i});
+    if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
+  });
+  player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, timer:null, started:Date.now()};
+  enterPhase(0);
+  player.timer = setInterval(tick, 200);
+}
+
+function enterPhase(i) {
+  if (!player) return;
+  if (i >= player.phases.length) return finishWorkout(true);
+  player.i = i; player.said = {};
+  const ph = player.phases[i];
+  player.end = Date.now() + ph.dur * 1000; player.paused = false;
+  drawPlayer();
+  const e = ph.step.ex, L = lvl(e.c);
+  if (ph.type === 'prep') say(`Maak je klaar. We beginnen met ${e.n}.`);
+  else if (ph.type === 'work') { beep(990, 0.25); say(`${e.n}. ${ph.dur} seconden.`); }
+  else say(`Rust. ${ph.label ? ph.label + ' ' : ''}Hierna: ${e.n}.`);
+}
+
+function tick() {
+  if (!player || player.paused) return;
+  const ph = player.phases[player.i];
+  const msLeft = player.end - Date.now();
+  const left = Math.max(0, Math.ceil(msLeft / 1000));
+  if (ph.type === 'work') {
+    if (left === 10 && ph.dur >= 25 && !player.said[10]) { player.said[10] = 1; say('Nog tien seconden'); }
+    if (ph.step.ex.side && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say('Wissel van kant'); }
+  }
+  if (left <= 3 && left >= 1 && !player.said['b' + left]) { player.said['b' + left] = 1; beep(left === 1 ? 740 : 620, 0.12); }
+  updateTimer(left, ph.dur);
+  if (msLeft <= 0) {
+    if (ph.type === 'work') player.workDone[CATKEY[ph.step.ex.c]] += ph.dur;
+    enterPhase(player.i + 1);
+  }
+}
+
+const CIRC = 2 * Math.PI * 130;
+function drawPlayer() {
+  const ph = player.phases[player.i];
+  const e = ph.step.ex, L = lvl(e.c), k = CATKEY[e.c];
+  const totalWork = player.flat.length;
+  const doneCount = ph.type === 'work' ? ph.idx : (ph.type === 'prep' ? 0 : player.flat.indexOf(ph.step));
+  const nextWork = ph.type === 'work' ? player.flat[ph.idx + 1] : null;
+  const title = ph.type === 'prep' ? 'Maak je klaar' : ph.type === 'rest' ? 'Rust' : e.n;
+  if (!$('#player-card')) {
+    view.innerHTML = `<div class="card player" id="player-card"><div id="ph-top" class="player-sec"></div><div id="video-slot" class="video-slot"></div><div id="ph-bottom" class="player-sec"></div></div>`;
+    player.videoId = null;
+  }
+  $('#ph-top').innerHTML = `
+      <div class="progress-line field"><div class="row" style="justify-content:space-between"><span class="part-label">${esc(ph.step.part)}</span><span class="muted">${Math.min(doneCount + (ph.type === 'work' ? 1 : 0), totalWork)} van ${totalWork}</span></div>
+        <div class="bar"><span style="width:${(doneCount / totalWork) * 100}%"></span></div></div>
+      <p aria-live="polite"><span class="chip c-${k}">${CATNAME[k]}</span></p>
+      <h1>${esc(title)}</h1>
+      ${ph.type !== 'work' ? `<p class="muted" style="font-size:1.1rem">${ph.label ? esc(ph.label) + '<br>' : ''}Hierna: <b style="color:var(--ink)">${esc(e.n)}</b></p>` : ''}`;
+  setVideo(e);
+  $('#ph-bottom').innerHTML = `
+      <div class="ring${ph.type !== 'work' ? ' rest' : ''}${EMBED && VIDEO[e.id] ? ' small' : ''}">
+        <svg viewBox="0 0 300 300" aria-hidden="true"><circle class="track" cx="150" cy="150" r="130"></circle><circle class="prog" id="prog" cx="150" cy="150" r="130" stroke-dasharray="${CIRC}" stroke-dashoffset="0"></circle></svg>
+        <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
+      </div>
+      <div class="level-box">Niveau ${L}: ${esc(e.l[L - 1])}${e.side ? ' · halverwege wisselen' : ''}</div>
+      <p class="how">${esc(e.h)}</p>
+      <div class="controls">
+        <button class="btn-secondary" type="button" id="p-stop">Stoppen</button>
+        <button class="btn-primary" type="button" id="p-pause">${player.paused ? 'Verder' : 'Pauze'}</button>
+        <button class="btn-secondary" type="button" id="p-skip">Overslaan</button>
+      </div>
+      ${nextWork ? `<p class="next">Hierna: ${esc(nextWork.ex.n)}</p>` : ''}
+      <div id="confirm-slot"></div>`;
+  $('#p-pause').onclick = togglePause;
+  $('#p-skip').onclick = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - Math.max(0, (player.end - Date.now()) / 1000)); enterPhase(player.i + 1); };
+  $('#p-stop').onclick = askStop;
+  updateTimer(Math.ceil(Math.max(0, player.paused ? player.remaining : player.end - Date.now()) / 1000), ph.dur);
+}
+function updateTimer(left, dur) {
+  const s = $('#secs'), pr = $('#prog'); if (!s || !pr) return;
+  s.textContent = left; pr.setAttribute('stroke-dashoffset', String(CIRC * (1 - left / dur)));
+}
+function togglePause() {
+  if (!player) return;
+  if (player.paused) { player.end = Date.now() + player.remaining; player.paused = false; say('Verder'); }
+  else { player.remaining = player.end - Date.now(); player.paused = true; try { speechSynthesis.cancel(); } catch (e) {} }
+  $('#p-pause').textContent = player.paused ? 'Verder' : 'Pauze';
+}
+function askStop() {
+  if (!player.paused) togglePause();
+  $('#confirm-slot').innerHTML = `<div class="card confirm"><h3>Training stoppen?</h3><div class="row"><button class="btn-primary" type="button" id="c-save">Stoppen en opslaan</button><button class="btn-secondary" type="button" id="c-go">Doorgaan</button></div></div>`;
+  $('#c-save').onclick = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - player.remaining / 1000); finishWorkout(false); };
+  $('#c-go').onclick = () => { $('#confirm-slot').innerHTML = ''; togglePause(); };
+}
+
+function finishWorkout(complete) {
+  const p = player; clearInterval(p.timer);
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
+  const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);
+  if (complete) say('Goed gedaan! De training is klaar.');
+  const usedIds = [...new Set(p.flat.map(s => s.ex.id))];
+  player = null;
+  let chosen = 0;
+  view.innerHTML = `
+    <div class="card">
+      <p class="eyebrow">${complete ? 'Training voltooid' : 'Training gestopt'}</p>
+      <h1>${complete ? 'Goed gedaan!' : 'Mooi dat je bezig bent geweest'}</h1>
+      <div class="stats">
+        <div class="stat"><b>${minutes}</b><span class="muted">minuten</span></div>
+        <div class="stat"><b>${fmtMin(workSecs)}</b><span class="muted">min actief</span></div>
+        <div class="stat"><b>${usedIds.length}</b><span class="muted">oefeningen</span></div>
+      </div>
+      <h2>Hoe zwaar was het?</h2>
+      <div class="rpe" role="group" aria-label="Zwaarte van 1 tot 10">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-rpe="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
+      <div class="rpe-scale"><span>1 = heel licht</span><span>5 = matig, je kunt nog praten</span><span>10 = maximaal</span></div>
+      <p id="adj" class="note" hidden></p>
+      <button class="btn-primary btn-big" type="button" id="save" disabled>Opslaan</button>
+    </div>`;
+  view.querySelectorAll('[data-rpe]').forEach(b => b.onclick = () => {
+    chosen = Number(b.dataset.rpe);
+    view.querySelectorAll('[data-rpe]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    $('#save').disabled = false;
+  });
+  $('#save').onclick = () => {
+    const now = Date.now();
+    usedIds.forEach(id => usage[id] = now); store.set('usage', usage);
+    const cats = Object.keys(p.workDone).filter(k => p.workDone[k] > 0);
+    history.push({date: dayKey(new Date()), focus: p.w.focus, minutes, rpe: chosen, work: p.workDone, complete});
+    store.set('history', history);
+    const msgs = profile ? adjustLevels(cats, chosen) : [];
+    if (msgs.length) { const a = $('#adj'); a.hidden = false; a.textContent = msgs.join(' '); $('#save').textContent = 'Naar het overzicht'; $('#save').onclick = renderHome; }
+    else renderHome();
+  };
+}
+
+function adjustLevels(cats, rpe) {
+  const msgs = [];
+  profile.rpeLog = profile.rpeLog || {};
+  cats.forEach(k => {
+    const log = (profile.rpeLog[k] = (profile.rpeLog[k] || []).concat(rpe).slice(-3));
+    if (log.length === 3 && log.every(x => x <= 4)) {
+      if ((profile.bonus[k] || 0) < 10) { profile.bonus[k] = (profile.bonus[k] || 0) + 5; msgs.push(`${CATNAME[k]}: oefeningen duren voortaan 5 seconden langer.`); }
+      else if (profile.levels[k] < 3) { profile.levels[k]++; profile.bonus[k] = 0; msgs.push(`${CATNAME[k]}: je gaat naar niveau ${profile.levels[k]}!`); }
+      profile.rpeLog[k] = [];
+    } else if (rpe >= 8) {
+      if ((profile.bonus[k] || 0) > 0) { profile.bonus[k] -= 5; msgs.push(`${CATNAME[k]}: oefeningen worden 5 seconden korter.`); }
+      else if (profile.levels[k] > 1) { profile.levels[k]--; msgs.push(`${CATNAME[k]}: terug naar niveau ${profile.levels[k]}.`); }
+      profile.rpeLog[k] = [];
+    }
+  });
+  store.set('profile', profile);
+  return msgs;
+}
+
+/* ---------- Start ---------- */
+const vt = $('#voice-toggle');
+vt.checked = voiceOn;
+vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voiceOn) say('Spraak staat aan'); };
+$('#nav-profile').onclick = renderProfile;
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && player) keepAwake(); });
+renderHome();
+</script>
+
+</body>
+</html>

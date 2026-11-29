@@ -1,0 +1,11 @@
+# Fit Thuis 60+
+
+Dagelijkse thuistraining voor 60-plussers: kracht, conditie, balans en souplesse.
+De app stelt elke dag een gevarieerde training samen op basis van je profiel en doelen,
+telt af met gesproken aanwijzingen en laat per oefening een voorbeeldvideo zien.
+
+- Werkt in elke moderne browser op pc, laptop, tablet en smartphone.
+- Gegevens (profiel, trainingen) worden alleen lokaal in de browser bewaard.
+- Video's zijn openbare YouTube-video's van derden, ingesloten via youtube-nocookie.com.
+
+Overleg bij hart- of longklachten eerst met je huisarts.

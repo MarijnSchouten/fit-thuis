@@ -156,6 +156,7 @@ img { max-width: 100%; }
     <span class="brand">Fit Thuis 60+</span>
     <div class="row" style="flex:0 0 auto">
       <label class="toggle"><input type="checkbox" id="voice-toggle" checked> Spraak</label>
+      <label class="toggle"><input type="checkbox" id="music-toggle" checked> Muziek</label>
       <button class="btn-quiet" id="nav-profile" type="button">Profiel</button>
     </div>
   </div>
@@ -1040,6 +1041,54 @@ function stats() {
 }
 
 /* ---------- Spraak en geluid ---------- */
+/* ---------- Muziek ---------- */
+// Eigen nummers per trainingsdeel; loopt naadloos door en wordt zachter tijdens gesproken aanwijzingen.
+let musicOn = store.get('music', true);
+const MUSIC_VOL = 0.5, DUCK = 0.3;
+const TRACKS = { warm: 'warming-up', kracht: 'kracht', conditie: 'conditie', balans: 'balans', souplesse: 'souplesse', adem: 'ademhaling' };
+const music = { key: null, cur: null, all: [], duck: 1, paused: false };
+function trackFor(step) {
+  if (step.ex.id === 'adem') return 'adem';
+  if (step.part === 'Warming-up') return 'warm';
+  if (step.part === 'Cooling-down') return 'souplesse';
+  return CATKEY[step.ex.c];
+}
+function ctx() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) {} return audioCtx; }
+function setGain(m, v, secs) {
+  m.target = v;
+  if (m.gain) { const c = audioCtx; m.gain.gain.cancelScheduledValues(c.currentTime); m.gain.gain.setValueAtTime(m.gain.gain.value, c.currentTime); m.gain.gain.linearRampToValueAtTime(v, c.currentTime + secs); }
+  else { clearInterval(m.iv); const step = (v - m.el.volume) / Math.max(1, secs * 20); m.iv = setInterval(() => { const nv = m.el.volume + step; if ((step >= 0 && nv >= v) || (step < 0 && nv <= v)) { m.el.volume = Math.max(0, Math.min(1, v)); clearInterval(m.iv); } else m.el.volume = Math.max(0, Math.min(1, nv)); }, 50); }
+}
+function musicPlay(key) {
+  if (!musicOn || !key || (music.key === key && music.cur)) return;
+  music.key = key;
+  const el = new Audio('muziek/' + TRACKS[key] + '.mp3');
+  el.preload = 'auto';
+  const m = { el, key, gain: null, target: 0 };
+  try { const c = ctx(); if (c && c.createMediaElementSource && location.protocol !== 'file:') { const src = c.createMediaElementSource(el); m.gain = c.createGain(); m.gain.gain.value = 0; src.connect(m.gain); m.gain.connect(c.destination); } } catch (e) { m.gain = null; }
+  if (!m.gain) el.volume = 0;
+  el.addEventListener('timeupdate', () => {
+    // vlak voor het einde hetzelfde nummer opnieuw laten invloeien
+    if (m === music.cur && el.duration && el.duration - el.currentTime < 3) { music.key = null; musicPlay(key); }
+  });
+  el.addEventListener('ended', () => musicDrop(m));
+  if (music.cur) musicFade(music.cur, 2.5);
+  music.cur = m; music.all.push(m);
+  if (!music.paused) el.play().catch(() => {});
+  setGain(m, MUSIC_VOL * music.duck, 2.5);
+}
+function musicFade(m, secs) { setGain(m, 0, secs); setTimeout(() => musicDrop(m), secs * 1000 + 200); }
+function musicDrop(m) { try { m.el.pause(); m.el.removeAttribute('src'); m.el.load(); } catch (e) {} music.all = music.all.filter(x => x !== m); if (music.cur === m) { music.cur = null; music.key = null; } }
+function musicDuck(on) { music.duck = on ? DUCK : 1; if (music.cur) setGain(music.cur, MUSIC_VOL * music.duck, on ? 0.3 : 1.2); }
+function musicPause(p) { music.paused = p; music.all.forEach(m => { try { p ? m.el.pause() : m.el.play().catch(() => {}); } catch (e) {} }); }
+function musicStop() { music.all.slice().forEach(m => musicFade(m, 1.5)); music.cur = null; music.key = null; music.paused = false; }
+function setMusic(on) {
+  musicOn = on; store.set('music', on);
+  const mt = $('#music-toggle'); if (mt) mt.checked = on;
+  if (!on) musicStop();
+  else if (player) { const ph = player.phases[player.i]; musicPlay(trackFor(ph.step)); if (player.paused) musicPause(true); }
+}
+
 let nlVoice = null, audioCtx = null;
 function loadVoices() {
   try { const vs = speechSynthesis.getVoices(); nlVoice = vs.find(v => /^nl(-|_)NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null; } catch (e) {}
@@ -1047,7 +1096,7 @@ function loadVoices() {
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 function say(t, interrupt = true) {
   if (!voiceOn || !('speechSynthesis' in window)) return;
-  try { if (interrupt) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) {}
+  try { if (interrupt) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 0.95; u.onstart = () => musicDuck(true); u.onend = u.onerror = () => { if (!speechSynthesis.speaking) musicDuck(false); }; speechSynthesis.speak(u); } catch (e) {}
 }
 function beep(freq = 880, len = 0.15) {
   try {
@@ -1165,6 +1214,8 @@ function renderProfile() {
       <fieldset><legend>Kun je 10 keer achter elkaar zonder handen opstaan uit een stoel?</legend>${radios('chair', ['Nee', 'Met moeite', 'Makkelijk'], a.chair)}</fieldset>
       <fieldset><legend>Kun je 20 seconden op één been staan?</legend>${radios('leg', ['Nee', 'Met steun', 'Ja, zonder steun', 'Ja, ook met mijn ogen dicht'], a.leg)}</fieldset>
       <fieldset><legend>Wie wil je zien in de animaties?</legend><div class="choices">${[['vrouw','Een vrouw'],['man','Een man']].map(([k, t]) => `<label><input type="radio" name="presenter" id="pres-${k}" value="${k}" ${(p.presenter || 'vrouw') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>Muziek tijdens de training</legend><div class="choices">${[['1','Aan'],['0','Uit']].map(([k, t]) => `<label><input type="radio" name="music" id="music-${k}" value="${k}" ${(musicOn ? '1' : '0') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        <p class="muted" style="font-size:.92rem">Bij elk trainingsdeel speelt passende muziek. Tijdens gesproken aanwijzingen klinkt de muziek zachter.</p></fieldset>
       <fieldset><legend>Wat zijn je doelen? <span class="muted" style="font-weight:400">(kies er een of meer)</span></legend><div class="choices">${GOALS.map(([k, t]) => `<label><input type="checkbox" name="goals" id="goal-${k}" value="${k}" ${goalList().includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: extra conditieoefening. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
       <p class="note">Overleg eerst met je huisarts bij hart- of longklachten of na een operatie. Stop direct bij pijn op de borst, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
@@ -1176,7 +1227,8 @@ function renderProfile() {
   $('#pf-cancel').onclick = renderHome;
   $('#pf').addEventListener('submit', ev => {
     ev.preventDefault();
-    const f = ev.target; const g = n => Number((f.querySelector(`input[name="${n}"]:checked`) || {}).value || 2);
+    const f = ev.target;
+    const mr = f.querySelector('input[name="music"]:checked'); if (mr) setMusic(mr.value === '1'); const g = n => Number((f.querySelector(`input[name="${n}"]:checked`) || {}).value || 2);
     const goals = [...f.querySelectorAll('input[name="goals"]:checked')].map(x => x.value);
     const ans = {act:g('act'), push:g('push'), chair:g('chair'), leg:g('leg'), goals};
     const levels = {
@@ -1204,6 +1256,7 @@ function renderProfile() {
 let player = null, wakeLock = null;
 function stopPlayer() {
   if (player) { clearInterval(player.timer); stopAnim(); player = null; }
+  musicStop();
   try { speechSynthesis.cancel(); } catch (e) {}
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
@@ -1231,6 +1284,7 @@ function enterPhase(i) {
   player.i = i; player.said = {};
   const ph = player.phases[i];
   player.end = Date.now() + ph.dur * 1000; player.paused = false;
+  musicPause(false); musicPlay(trackFor(ph.step));
   drawPlayer();
   const e = ph.step.ex, L = lvl(e.c);
   if (ph.type === 'prep') say(`Maak je klaar. We beginnen met ${e.n}.`);
@@ -1302,6 +1356,7 @@ function togglePause() {
   if (player.paused) { player.end = Date.now() + player.remaining; player.paused = false; say('Verder'); }
   else { player.remaining = player.end - Date.now(); player.paused = true; try { speechSynthesis.cancel(); } catch (e) {} }
   if (player.anim) player.anim.setPaused(player.paused);
+  musicPause(player.paused);
   $('#p-pause').textContent = player.paused ? 'Verder' : 'Pauze';
 }
 function askStop() {
@@ -1312,7 +1367,7 @@ function askStop() {
 }
 
 function finishWorkout(complete) {
-  const p = player; clearInterval(p.timer); stopAnim();
+  const p = player; clearInterval(p.timer); stopAnim(); musicStop();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
   const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);
@@ -1372,6 +1427,9 @@ function adjustLevels(cats, rpe) {
 }
 
 /* ---------- Start ---------- */
+const mt = $('#music-toggle');
+mt.checked = musicOn;
+mt.onchange = () => setMusic(mt.checked);
 const vt = $('#voice-toggle');
 vt.checked = voiceOn;
 vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voiceOn) say('Spraak staat aan'); };

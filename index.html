@@ -360,23 +360,34 @@ function catChips(steps) {
   const keys = [...new Set(steps.map(s => CATKEY[s.ex.c]))];
   return keys.map(k => `<span class="chip c-${k}">${CATNAME[k]}</span>`).join(' ');
 }
+// Per oefening: [video met een man, video met een vrouw]. Gekozen en gecontroleerd op 29-11-2026.
 const VIDEO = {
-  stoel:'6-5DGqdA7lA', squat:'dkzgOJdAo_Y', kuit:'CmTa5K9meXQ', zijbeen:'HT7_uRcPUDw', achterbeen:'Ayfg6sEzA8Y', uitval:'uqMSltZ2ys8',
-  step:'_YnshGZJwIs', brug:'GeSk3osq-1I', pushup:'PkFu8ee6IuY', armheffen:'XFOYJamX4vs', curl:'XTzhGGInABk', roei:'cTaiH9I4jhg',
-  druk:'FlarMzGhA-w', dip:'KwnAzS-oN6c', schouderblad:'5Q0YUGWykkU', knieheffen:'GXPCSeFYJPI', draaien:'TIA_A126H7o', plank:'QUn-3Sx-2_w',
-  kever:'zAhEhk5gQUQ', vogelhond:'4LkJ15zyUXg', zijbuig:'Vko-SJok-fk', marcheren:'u1gmWFvEluM', staptik:'x319EWlZvuo', hielen:'fM9Dlej4Mug',
-  boksen:'IG8ni04dtgM', jack:'1viJmu-fipI', knieelleboog:'FzH5nGwYQMA', wandelen:'SPTWBCwAZEs', trap:'W66Ad5OfwRI',
-  eenbeen:'QT5d4tTXW6U', koord:'z_GKdFf3qv4', tandem:'U8lBihKCcIc', verplaatsen:'DkXw7Dz6IAY', klok:'tN7baCymcTE', opstalopen:'dsTfqk9ZTiw',
-  schouderrol:'Os_VOKPUbFk', nek:'GOanspvMlZQ', armcirkel:'cU1reGQMJno', heup:'OvJMG4_nMFc', hamstring:'E5aUb73j4g4', kuitrek:'YTYQo4WvJHA',
-  bovenbeen:'v7DtYL2nTxg', borst:'UdU4XnU855Q', katkoe:'PMxA3xlFpAk', adem:'kLGG4hr9F7k'
+  stoel:['8fg-WIZeauU','eutszbtbJM8'], squat:['dkzgOJdAo_Y','mFbxakkVC8E'], kuit:['c5aOeOyslF8','5uaUiDO_tJE'], zijbeen:['gJZC1NEeQVM','_pdP8wqUyqA'],
+  achterbeen:['cN37beUR2dg','HHMtRRb3Aks'], uitval:['xzwWfd4tFto','7r4VC2pBc7I'], step:['1hiWQ7pehjQ','wfhXnLILqdk'], brug:['OwAM3D_DA4E','x88YLPyUvMU'],
+  pushup:['Z57ODV9eGWc','PkFu8ee6IuY'], armheffen:['SqTLytmDy_8','XFOYJamX4vs'], curl:['K2Bj2bi8jd8','8I640AY2j-U'], roei:['cTaiH9I4jhg','SPC4cFO9SQI'],
+  druk:['2h90-LnaPzA','poD_-zaG9hk'], dip:['BKoFxY0Xyh4','rjdpMVtMehw'], schouderblad:['Ac_YCJ3zBTc','QN1oZVMMRjE'], knieheffen:['GXPCSeFYJPI','n3z6GVr6WL4'],
+  draaien:['esNSztn8OWQ','fBQ1nMmf3b0'], plank:['2aS-nhN7h98','QuLekEa1lIs'], kever:['o4GKiEoYClI','zAhEhk5gQUQ'], vogelhond:['Cj-Ak_XLPKs','sznVxQViN-Q'],
+  zijbuig:['l3FHK3n5Zho','CK3TZ0FofWQ'], marcheren:['XIhqeDe4TLE','9eR_LaS_MMg'], staptik:['qgLVrlNAjhg','x319EWlZvuo'], hielen:['fM9Dlej4Mug','oMW59TKZvaI'],
+  boksen:['XMjsZUxzVH4','72p9_mHKHuo'], jack:['1FkE7RdRpVQ','tAxsjfzsfWc'], knieelleboog:['ohT0H_jkWSM','z1fwSujYhX8'], schaats:[null,'zVe2WPPCHAQ'],
+  wandelen:['1ybTJCF9DoI','SPTWBCwAZEs'], trap:['x12okYib7HA','g503tzMcG74'], eenbeen:['QT5d4tTXW6U','u1v-dhexgW0'], koord:['e9LzRDgkt4k','vvisN6UqBXA'],
+  tandem:['gJdl-MNMxlY','ra7tzlPxnsQ'], verplaatsen:['xIqtYqa1_Os','EjwQjsTQpPc'], klok:['8pv5UnBH0iQ','2MOUTQSfXUw'], opstalopen:['dsTfqk9ZTiw',null],
+  schouderrol:['XbzY45Z5DE8','Os_VOKPUbFk'], nek:['r0c_5gZ2Z2k','PruXF-NE2zI'], armcirkel:['35h5gdlm46w','ndmSvkEdNQQ'], heup:['cn4hyOqZ-_s','OvJMG4_nMFc'],
+  hamstring:['1rscgJNW27g','P3rK-zhrUwg'], kuitrek:['AD3c4YX5cGg','mafo7o7OnFo'], bovenbeen:['oRbpnUnspjE',null], borst:['23HwJIiDVWM','EswbusODZ7o'],
+  katkoe:['t0-EqPkg1es','ab40Gphamag'], adem:['TcheSB8RwHs','kLGG4hr9F7k']
 };
+// Kiest de video volgens de voorkeur in het profiel; valt terug op de andere als er maar één is.
+function videoId(e) {
+  const v = VIDEO[e.id]; if (!v) return null;
+  const pref = (profile && profile.presenter === 'man') ? 0 : 1;
+  return v[pref] || v[1 - pref] || null;
+}
 // Ingesloten video's werken alleen op het eigen webadres; in de testomgeving tonen we een link.
 const EMBED = /github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 let videoOn = store.get('video', true);
 function setVideo(e) {
   const slot = $('#video-slot'); if (!slot || !player) return;
-  const id = VIDEO[e.id];
-  const key = e.id + ':' + videoOn;
+  const id = videoId(e);
+  const key = e.id + ':' + id + ':' + videoOn;
   if (player.videoId === key) return;
   player.videoId = key;
   const ytLink = id ? `https://www.youtube.com/watch?v=${id}` : videoLink(e);
@@ -464,6 +475,7 @@ function renderProfile() {
       <fieldset><legend>Hoeveel push-ups tegen het aanrecht kun je achter elkaar?</legend>${radios('push', ['0 tot 5', '6 tot 15', 'Meer dan 15'], a.push)}</fieldset>
       <fieldset><legend>Kun je 10 keer achter elkaar zonder handen opstaan uit een stoel?</legend>${radios('chair', ['Nee', 'Met moeite', 'Makkelijk'], a.chair)}</fieldset>
       <fieldset><legend>Kun je 20 seconden op één been staan?</legend>${radios('leg', ['Nee', 'Met steun', 'Ja, zonder steun'], a.leg)}</fieldset>
+      <fieldset><legend>Wie wil je zien in de video's?</legend><div class="choices">${[['vrouw','Een vrouw'],['man','Een man']].map(([k, t]) => `<label><input type="radio" name="presenter" id="pres-${k}" value="${k}" ${(p.presenter || 'vrouw') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
       <fieldset><legend>Wat zijn je doelen? <span class="muted" style="font-weight:400">(kies er een of meer)</span></legend><div class="choices">${GOALS.map(([k, t]) => `<label><input type="checkbox" name="goals" id="goal-${k}" value="${k}" ${goalList().includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: extra conditieoefening. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
       <p class="note">Overleg eerst met je huisarts bij hart- of longklachten of na een operatie. Stop direct bij pijn op de borst, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
@@ -486,7 +498,7 @@ function renderProfile() {
     };
     const prev = profile;
     profile = {
-      name: $('#pf-name').value.trim(), age: $('#pf-age').value, length: $('#pf-len').value, weight: $('#pf-kg').value,
+      name: $('#pf-name').value.trim(), presenter: (f.querySelector('input[name="presenter"]:checked') || {}).value || 'vrouw', age: $('#pf-age').value, length: $('#pf-len').value, weight: $('#pf-kg').value,
       answers: ans, levels: prev && prev.answers && ['act','push','chair','leg'].every(k => prev.answers[k] === ans[k]) ? prev.levels : levels,
       bonus: prev && prev.bonus ? prev.bonus : {kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog: prev ? prev.rpeLog || {} : {},
       weights: prev && prev.weights ? prev.weights : []
@@ -574,7 +586,7 @@ function drawPlayer() {
       ${ph.type !== 'work' ? `<p class="muted" style="font-size:1.1rem">${ph.label ? esc(ph.label) + '<br>' : ''}Hierna: <b style="color:var(--ink)">${esc(e.n)}</b></p>` : ''}`;
   setVideo(e);
   $('#ph-bottom').innerHTML = `
-      <div class="ring${ph.type !== 'work' ? ' rest' : ''}${EMBED && VIDEO[e.id] ? ' small' : ''}">
+      <div class="ring${ph.type !== 'work' ? ' rest' : ''}${EMBED && videoId(e) ? ' small' : ''}">
         <svg viewBox="0 0 300 300" aria-hidden="true"><circle class="track" cx="150" cy="150" r="130"></circle><circle class="prog" id="prog" cx="150" cy="150" r="130" stroke-dasharray="${CIRC}" stroke-dashoffset="0"></circle></svg>
         <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
       </div>

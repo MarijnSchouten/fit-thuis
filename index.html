@@ -110,12 +110,9 @@ fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: colu
 .ring .num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .ring .num b { font-family: var(--font-head); font-size: clamp(3.2rem, 15vw, 5rem); font-variant-numeric: tabular-nums; line-height: 1; }
 .ring .num span { font-weight: 700; color: var(--muted); }
-.video-slot { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.video { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--line); }
-.video iframe { width: 100%; height: 100%; border: 0; display: block; }
-.video-links { justify-content: center; font-size: .92rem; }
-.video-links > * { flex: 0 1 auto; }
-.video-links a { color: var(--accent); font-weight: 700; }
+.anim-slot { width: 100%; max-width: min(440px, 42vh); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.anim-slot .anim { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.anim-links { justify-content: center; font-size: .92rem; }
 .player-sec { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .ring.small { width: min(48vw, 210px); }
 .ring.small .num b { font-size: clamp(2.6rem, 11vw, 3.6rem); }
@@ -162,6 +159,646 @@ img { max-width: 100%; }
   <main id="view" class="wrap" style="padding:0;max-width:none"></main>
 </div>
 
+<script>/*FIGUUR-START*/
+/* Fit Thuis 60+: zelfgetekende oefenanimaties (SVG, geen video, geen internet nodig).
+   Figuur.mount(el, id, opts) start een animatie; Figuur.render(id, t, fig) geeft één beeld. */
+(function () {
+'use strict';
+const L = { thigh: 72, shin: 68, torso: 92, neck: 12, head: 17, upper: 50, fore: 46, foot: 24 };
+const GROUND = 362, GA = GROUND - 7;
+const rad = d => d * Math.PI / 180;
+const f1 = n => (Math.round(n * 10) / 10).toString();
+const VB = '40 30 360 340';
+
+/* ---------- Kinematica ---------- */
+function ik(ax, ay, tx, ty, a, b, bend) {
+  const dx = tx - ax, dy = ty - ay;
+  let d = Math.hypot(dx, dy);
+  d = Math.min(Math.max(d, Math.abs(a - b) + 0.5), a + b - 0.5);
+  const ang = Math.atan2(dy, dx);
+  const off = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))));
+  const j = ang + bend * off;
+  return { mid: [ax + a * Math.cos(j), ay + a * Math.sin(j)], end: [ax + d * Math.cos(ang), ay + d * Math.sin(ang)] };
+}
+// voet: teen op de grond bij tx, hiel h graden omhoog
+const ground = (tx, h = 0) => ({ a: [tx - L.foot * Math.cos(rad(h)), GA - L.foot * Math.sin(rad(h))], h });
+const foot = (x, y, h = 0) => ({ a: [x, y], h });
+
+/* ---------- Houdingen ---------- */
+// Zijaanzicht. hands: [x, y, modus, buiging]; modus 0 = absoluut, 1 = t.o.v. schouder, 2 = hoek (0 omlaag, 90 voor, 180 omhoog) en lengte
+function S(o) {
+  const lean = o.lean ?? 2;
+  const hands = (o.hands || [[0, 90, 1], [4, 90, 1]]).map(h => [h[0], h[1], h[2] ?? 0, h[3] ?? 1]);
+  return { v: 0, hip: o.hip, lean, head: o.head ?? lean * 0.45, feet: o.feet, hands,
+    sh: o.sh || [0, 0], curve: o.curve || 0, belly: o.belly || 0, dir: o.dir ?? 1, bottle: o.bottle ? 1 : 0 };
+}
+// Vooraanzicht. feet: [{a, k?}] links en rechts op het scherm; hands: links en rechts
+function F(o) {
+  const hands = (o.hands || [[-4, 90, 1], [4, 90, 1]]).map(h => [h[0], h[1], h[2] ?? 0, h[3] ?? 1]);
+  const feet = o.feet.map(f => ({ a: f.a || f, k: f.k || [0, 0], kOn: f.k ? 1 : 0 }));
+  return { v: 1, hip: o.hip, tilt: o.tilt || 0, twist: o.twist || 0, turn: o.turn || 0, feet, hands, bottle: o.bottle ? 1 : 0, sh: o.sh || [0, 0] };
+}
+const lerp = (a, b, t) => {
+  if (typeof a === 'number') return a + (b - a) * t;
+  if (Array.isArray(a)) return a.map((v, i) => lerp(v, b[i], t));
+  const o = {}; for (const k in a) o[k] = lerp(a[k], b[k], t); return o;
+};
+const ease = t => 0.5 - 0.5 * Math.cos(Math.PI * t);
+// spiegel een pose die in wereldcoördinaten naar links kijkt
+function faceLeft(p) {
+  const hx = p.hip[0], m = x => 2 * hx - x;
+  return Object.assign({}, p, { dir: -1,
+    feet: p.feet.map(f => ({ a: [m(f.a[0]), f.a[1]], h: f.h })),
+    hands: p.hands.map(h => h[2] === 0 ? [m(h[0]), h[1], 0, h[3]] : h) });
+}
+
+/* ---------- Veelgebruikte houdingen ---------- */
+const stand = (x = 200, o = {}) => S(Object.assign({ hip: [x, 216], feet: [ground(x + 14), ground(x + 20)] }, o));
+const SIT = { hip: [150, 283], lean: 3, feet: [ground(222), ground(230)] };
+const sit = (o = {}) => S(Object.assign({}, SIT, o));
+// wandelpas: c = contact (voorste voet net neergezet), p = passeren; w = welk been voor (0 ver, 1 dichtbij)
+function walk(hx, kind, w, dir = 1, o = {}) {
+  const fr = w, bk = 1 - w, feet = [];
+  if (kind === 'c') {
+    feet[fr] = foot(hx + 25, GA - 4, -16); feet[bk] = foot(hx - 25, GA - 9, 32);
+  } else {
+    feet[fr] = foot(hx + 2, GA, 0); feet[bk] = foot(hx - 4, GA - 22, 22);
+  }
+  const sw = kind === 'c' ? 22 : 0, hands = [];
+  hands[0] = [w === 1 ? sw + 2 : -sw + 2, 88, 1]; hands[1] = [w === 1 ? -sw + 2 : sw + 2, 88, 1];
+  return S(Object.assign({ hip: [hx, kind === 'c' ? 219 : 214], lean: 4, feet, hands, dir }, o));
+}
+
+/* ---------- Rekwisieten ---------- */
+const PR = {
+  chair: `<rect x="96" y="292" width="78" height="10" rx="3" fill="var(--fx-prop)"/><rect x="98" y="198" width="10" height="164" rx="3" fill="var(--fx-prop-dark)"/><rect x="160" y="300" width="8" height="62" rx="3" fill="var(--fx-prop-dark)"/>`,
+  counter: `<rect x="262" y="198" width="140" height="164" fill="var(--fx-prop)" opacity=".75"/><rect x="252" y="190" width="150" height="12" rx="3" fill="var(--fx-prop-dark)"/>`,
+  wall: `<rect x="306" y="0" width="100" height="362" fill="var(--fx-prop)" opacity=".55"/>`,
+  mat: `<rect x="60" y="${GROUND - 4}" width="330" height="6" rx="3" fill="var(--fx-mat)"/>`,
+  step: `<rect x="236" y="324" width="110" height="38" rx="3" fill="var(--fx-prop)"/><rect x="236" y="322" width="110" height="7" rx="3" fill="var(--fx-prop-dark)"/>`,
+  stairs: `<path d="M 236 ${GROUND} V 328 H 282 V 294 H 410 V ${GROUND} Z" fill="var(--fx-prop)"/><path d="M 236 328 H 282 M 282 294 H 410" stroke="var(--fx-prop-dark)" stroke-width="6" stroke-linecap="round"/>`,
+  chairF: x => `<rect x="${x - 34}" y="292" width="68" height="10" rx="3" fill="var(--fx-prop)"/><rect x="${x - 30}" y="300" width="8" height="62" rx="3" fill="var(--fx-prop-dark)"/><rect x="${x + 22}" y="300" width="8" height="62" rx="3" fill="var(--fx-prop-dark)"/>`,
+  chairBack: `<rect x="122" y="226" width="56" height="10" rx="4" fill="var(--fx-prop-dark)"/><rect x="126" y="230" width="8" height="132" rx="3" fill="var(--fx-prop-dark)"/><rect x="166" y="230" width="8" height="132" rx="3" fill="var(--fx-prop-dark)"/><rect x="120" y="292" width="60" height="9" rx="3" fill="var(--fx-prop)"/>`,
+  floorDash: (off) => { let s = ''; for (let x = 20 - (off % 60); x < 420; x += 60) s += `<rect x="${f1(x)}" y="${GROUND + 1}" width="26" height="3" rx="1.5" fill="var(--fx-prop-dark)" opacity=".35"/>`; return s; },
+  line: `<rect x="60" y="${GROUND - 1}" width="330" height="3" fill="var(--fx-accent)" opacity=".7"/>`
+};
+
+/* ---------- Alle oefeningen ---------- */
+const crossed = [[14, 30, 1], [18, 26, 1]];
+const onCounter = [[262, 194, 0], [266, 192, 0]];
+const hipsHands = (hx) => [[hx - 24, 214, 0, 1], [hx + 24, 214, 0, 1]];
+const E = {};
+function def(id, o) { o.id = id; o.vb = o.vb || VB; E[id] = o; }
+function seq(...a) { return a; }
+
+// --- Kracht onderlichaam
+def('stoel', { dur: 4.2, props: PR.chair,
+  poses: { sit: sit({ hands: crossed }), lean: S({ hip: [168, 270], lean: 40, feet: SIT.feet, hands: crossed }), stand: S({ hip: [196, 216], lean: 2, feet: SIT.feet, hands: crossed }) },
+  keys: seq([0, 'sit'], [0.12, 'sit'], [0.3, 'lean'], [0.48, 'stand'], [0.6, 'stand'], [0.78, 'lean'], [0.96, 'sit'], [1, 'sit']),
+  cues: seq([0, 'Leun iets voorover'], [0.3, 'Duw je omhoog'], [0.5, 'Sta rechtop'], [0.62, 'Rustig zakken']) });
+def('squat', { dur: 4, props: PR.counter,
+  poses: { up: S({ hip: [200, 216], lean: 6, feet: [ground(214), ground(220)], hands: onCounter }), down: S({ hip: [170, 262], lean: 34, feet: [ground(214), ground(220)], hands: onCounter }) },
+  keys: seq([0, 'up'], [0.12, 'up'], [0.5, 'down'], [0.6, 'down'], [0.95, 'up'], [1, 'up']),
+  cues: seq([0, 'Billen naar achter'], [0.4, 'Knieën boven je tenen'], [0.6, 'Duw je omhoog']) });
+def('kuit', { dur: 3.2, props: PR.counter,
+  poses: (() => { const mk = h => { const f = ground(214, h); return S({ hip: [f.a[0] - 4, f.a[1] - 136], lean: 2, feet: [ground(208, h), f], hands: onCounter }); }; return { down: mk(0), up: mk(38) }; })(),
+  keys: seq([0, 'down'], [0.15, 'down'], [0.45, 'up'], [0.6, 'up'], [0.92, 'down'], [1, 'down']),
+  cues: seq([0, 'Op je tenen'], [0.45, 'Even vasthouden'], [0.6, 'Langzaam omlaag']) });
+def('zijbeen', { dur: 3.6, props: PR.chairBack,
+  poses: { down: F({ hip: [224, 216], feet: [[212, GA], [236, GA]], hands: [[170, 228, 0], [246, 216, 0]] }),
+           up: F({ hip: [220, 218], tilt: -5, feet: [[210, GA], [284, 334]], hands: [[170, 228, 0], [242, 216, 0]] }) },
+  keys: seq([0, 'down'], [0.15, 'down'], [0.45, 'up'], [0.6, 'up'], [0.92, 'down'], [1, 'down']),
+  cues: seq([0, 'Been opzij'], [0.45, 'Romp blijft recht'], [0.6, 'Rustig terug']) });
+def('achterbeen', { dur: 3.6, props: PR.counter,
+  poses: { down: S({ hip: [208, 216], lean: 4, feet: [ground(222), ground(228)], hands: onCounter }),
+           up: S({ hip: [212, 216], lean: 12, feet: [ground(222), foot(160, 336, 70)], hands: onCounter }) },
+  keys: seq([0, 'down'], [0.15, 'down'], [0.45, 'up'], [0.6, 'up'], [0.92, 'down'], [1, 'down']),
+  cues: seq([0, 'Been naar achter'], [0.45, 'Span je bil aan'], [0.6, 'Rustig terug']) });
+def('uitval', { dur: 5, props: '',
+  poses: { stand: stand(190, { feet: [ground(206), ground(212)] }),
+           step: S({ hip: [214, 220], lean: 3, feet: [ground(206, 30), ground(274)], hands: [[0, 90, 1], [4, 90, 1]] }),
+           low: S({ hip: [214, 268], lean: 3, feet: [ground(206, 50), ground(274)], hands: [[0, 90, 1], [4, 90, 1]] }) },
+  keys: seq([0, 'stand'], [0.1, 'stand'], [0.3, 'step'], [0.5, 'low'], [0.58, 'low'], [0.76, 'step'], [0.94, 'stand'], [1, 'stand']),
+  cues: seq([0, 'Stap naar voren'], [0.3, 'Achterste knie zakt'], [0.58, 'Duw terug']) });
+def('step', { dur: 4.4, props: PR.step,
+  poses: { floor: stand(196, { feet: [ground(212), ground(218)] }),
+           one: S({ hip: [212, 212], lean: 10, feet: [ground(212), foot(256, 315)], hands: [[18, 88, 1], [-12, 88, 1]] }),
+           top: S({ hip: [252, 180], lean: 4, feet: [foot(262, 315), foot(268, 315)] }) },
+  keys: seq([0, 'floor'], [0.1, 'floor'], [0.3, 'one'], [0.45, 'top'], [0.55, 'top'], [0.72, 'one'], [0.9, 'floor'], [1, 'floor']),
+  cues: seq([0, 'Stap op de tree'], [0.45, 'Sta rechtop'], [0.55, 'En weer af']) });
+def('brug', { dur: 4.4, props: PR.mat, vb: '40 70 360 300',
+  poses: (() => { const mk = (hy) => { const sy = GROUND - 18; const a = -Math.acos(Math.max(-1, Math.min(1, (hy - sy) / L.torso))) * 180 / Math.PI;
+    return S({ hip: [212, hy], lean: a, head: a - 2, feet: [ground(286), ground(292)], hands: [[222, GROUND - 10, 0, -1], [228, GROUND - 10, 0, -1]] }); };
+    return { down: mk(GROUND - 20), up: mk(GROUND - 66) }; })(),
+  keys: seq([0, 'down'], [0.15, 'down'], [0.45, 'up'], [0.6, 'up'], [0.92, 'down'], [1, 'down']),
+  cues: seq([0, 'Billen omhoog'], [0.45, 'Rechte lijn'], [0.6, 'Rustig zakken']) });
+
+// --- Kracht bovenlichaam
+def('pushup', { dur: 3.6, props: PR.wall,
+  poses: (() => { const mk = lean => { const a = rad(lean), ank = ground(170); const hip = [ank.a[0] + 138.5 * Math.sin(a), ank.a[1] - 138.5 * Math.cos(a)];
+    return S({ hip, lean, feet: [ground(162), ank], hands: [[303, 150, 0], [303, 146, 0]] }); }; return { out: mk(13), in: mk(23) }; })(),
+  keys: seq([0, 'out'], [0.15, 'out'], [0.5, 'in'], [0.6, 'in'], [0.95, 'out'], [1, 'out']),
+  cues: seq([0, 'Lichaam recht'], [0.15, 'Borst naar de muur'], [0.6, 'Duw terug']) });
+def('armheffen', { dur: 3.6, props: '',
+  poses: { down: stand(200, { bottle: 1, hands: [[4, 92, 2], [8, 92, 2]] }), up: stand(200, { bottle: 1, hands: [[88, 92, 2], [92, 92, 2]] }) },
+  keys: seq([0, 'down'], [0.12, 'down'], [0.45, 'up'], [0.58, 'up'], [0.94, 'down'], [1, 'down']),
+  cues: seq([0, 'Armen omhoog'], [0.45, 'Schouderhoogte'], [0.58, 'Rustig zakken']) });
+def('curl', { dur: 3.2, props: '',
+  poses: { down: stand(200, { bottle: 1, hands: [[6, 90, 1], [10, 90, 1]] }), up: stand(200, { bottle: 1, hands: [[26, 24, 1], [30, 22, 1]] }) },
+  keys: seq([0, 'down'], [0.12, 'down'], [0.45, 'up'], [0.55, 'up'], [0.94, 'down'], [1, 'down']),
+  cues: seq([0, 'Flessen naar je schouders'], [0.55, 'Rustig zakken']) });
+def('roei', { dur: 3.2, props: '',
+  poses: { down: S({ hip: [186, 224], lean: 40, feet: [ground(206), ground(212)], bottle: 1, hands: [[2, 90, 1], [6, 90, 1]] }),
+           up: S({ hip: [186, 224], lean: 40, feet: [ground(206), ground(212)], bottle: 1, hands: [[-18, 50, 1], [-14, 52, 1]] }) },
+  keys: seq([0, 'down'], [0.12, 'down'], [0.45, 'up'], [0.55, 'up'], [0.94, 'down'], [1, 'down']),
+  cues: seq([0, 'Ellebogen naar achter'], [0.55, 'Rustig laten zakken']) });
+def('druk', { dur: 3.4, props: '',
+  poses: { low: F({ hip: [220, 216], feet: [[208, GA], [232, GA]], bottle: 1, hands: [[-24, -26, 1, -1], [24, -26, 1, -1]] }),
+           high: F({ hip: [220, 216], feet: [[208, GA], [232, GA]], bottle: 1, hands: [[-8, -92, 1, -1], [8, -92, 1, -1]] }) },
+  keys: seq([0, 'low'], [0.12, 'low'], [0.45, 'high'], [0.55, 'high'], [0.94, 'low'], [1, 'low']),
+  cues: seq([0, 'Druk omhoog'], [0.45, 'Armen gestrekt'], [0.55, 'Terug naar je schouders']) });
+def('dip', { dur: 3.6, props: PR.chair,
+  poses: { up: S({ hip: [186, 288], lean: -2, feet: [ground(276), ground(282)], hands: [[164, 290, 0], [168, 290, 0]] }),
+           down: S({ hip: [188, 326], lean: 4, feet: [ground(276), ground(282)], hands: [[164, 290, 0], [168, 290, 0]] }) },
+  keys: seq([0, 'up'], [0.12, 'up'], [0.45, 'down'], [0.55, 'down'], [0.94, 'up'], [1, 'up']),
+  cues: seq([0, 'Ellebogen buigen'], [0.55, 'Duw je omhoog']) });
+def('schouderblad', { dur: 4.4, props: '',
+  poses: { rest: stand(200, { hands: [[40, 44, 1], [44, 42, 1]] }), squeeze: stand(200, { lean: -2, sh: [-5, 0], hands: [[10, 50, 1], [14, 48, 1]] }) },
+  keys: seq([0, 'rest'], [0.12, 'rest'], [0.35, 'squeeze'], [0.7, 'squeeze'], [0.92, 'rest'], [1, 'rest']),
+  cues: seq([0, 'Schouderbladen samen'], [0.35, 'Drie tellen vasthouden'], [0.7, 'Ontspan']) });
+
+// --- Core
+def('knieheffen', { dur: 3.6, props: PR.chair,
+  poses: { rest: sit({ lean: 1, hands: [[140, 290, 0], [146, 290, 0]] }),
+           near: sit({ lean: -3, feet: [ground(222), foot(226, 300, 14)], hands: [[140, 290, 0], [146, 290, 0]] }),
+           far: sit({ lean: -3, feet: [foot(220, 302, 14), ground(230)], hands: [[140, 290, 0], [146, 290, 0]] }) },
+  keys: seq([0, 'rest'], [0.2, 'near'], [0.3, 'near'], [0.5, 'rest'], [0.7, 'far'], [0.8, 'far'], [1, 'rest']),
+  cues: seq([0, 'Knie omhoog'], [0.5, 'Andere knie']) });
+def('draaien', { dur: 4.4, props: PR.chairF(220),
+  poses: (() => { const mk = tw => F({ hip: [220, 283], twist: tw, turn: tw * 0.6, feet: [{ a: [200, GA], k: [206, 300] }, { a: [240, GA], k: [234, 300] }], hands: [[214 + tw * 26, 228, 0, 1], [226 + tw * 26, 228, 0, 1]] });
+    return { mid: mk(0), l: mk(-1), r: mk(1) }; })(),
+  keys: seq([0, 'mid'], [0.22, 'l'], [0.32, 'l'], [0.5, 'mid'], [0.72, 'r'], [0.82, 'r'], [1, 'mid']),
+  cues: seq([0, 'Draai naar links'], [0.5, 'Draai naar rechts']) });
+def('plank', { dur: 6, props: PR.counter,
+  poses: (() => { const mk = (lean, br) => { const a = rad(lean), ank = ground(176); const hip = [ank.a[0] + 138.5 * Math.sin(a), ank.a[1] - 138.5 * Math.cos(a)];
+    return S({ hip, lean, belly: br, feet: [ground(170), ank], hands: [[300, 186, 0], [304, 184, 0]] }); }; return { a: mk(24, 0), b: mk(24.5, 2) }; })(),
+  keys: seq([0, 'a'], [0.5, 'b'], [1, 'a']),
+  cues: seq([0, 'Lichaam in één lijn'], [0.5, 'Rustig blijven ademen']) });
+def('kever', { dur: 5, props: PR.mat, vb: '30 110 380 260',
+  poses: (() => { const hip = [236, GROUND - 20], base = { hip, lean: -90, head: -92 };
+    const tab = foot(304, 272, -10), ext = foot(372, 326, -40);
+    return { rest: S(Object.assign({}, base, { feet: [tab, foot(300, 274, -10)], hands: [[178, 92, 2], [182, 92, 2]] })),
+             a: S(Object.assign({}, base, { feet: [ext, foot(300, 274, -10)], hands: [[178, 92, 2], [262, 92, 2]] })),
+             b: S(Object.assign({}, base, { feet: [tab, foot(368, 328, -40)], hands: [[258, 92, 2], [182, 92, 2]] })) }; })(),
+  keys: seq([0, 'rest'], [0.2, 'a'], [0.32, 'a'], [0.5, 'rest'], [0.7, 'b'], [0.82, 'b'], [1, 'rest']),
+  cues: seq([0, 'Strek arm en been'], [0.32, 'Terug'], [0.5, 'Andere kant']) });
+def('vogelhond', { dur: 5, props: PR.mat, vb: '20 120 380 250',
+  poses: (() => { const base = { hip: [170, 282], lean: 78, head: 62 };
+    const kneeN = foot(106, 350, 172), kneeF = foot(100, 350, 172);
+    const hD = [[258, 352, 0, 1], [262, 352, 0, 1]];
+    return { rest: S(Object.assign({}, base, { feet: [kneeF, kneeN], hands: hD })),
+             a: S(Object.assign({}, base, { feet: [foot(34, 292, 100), kneeN], hands: [hD[0], [100, 94, 2]] })),
+             b: S(Object.assign({}, base, { feet: [kneeF, foot(36, 290, 100)], hands: [[100, 94, 2], hD[1]] })) }; })(),
+  keys: seq([0, 'rest'], [0.2, 'a'], [0.34, 'a'], [0.5, 'rest'], [0.7, 'b'], [0.84, 'b'], [1, 'rest']),
+  cues: seq([0, 'Strek arm en been'], [0.34, 'Terug'], [0.5, 'Andere kant']) });
+def('zijbuig', { dur: 4.4, props: '',
+  poses: { mid: F({ hip: [220, 216], feet: [[206, GA], [234, GA]] }), l: F({ hip: [222, 216], tilt: -17, feet: [[206, GA], [234, GA]] }), r: F({ hip: [218, 216], tilt: 17, feet: [[206, GA], [234, GA]] }) },
+  keys: seq([0, 'mid'], [0.2, 'l'], [0.32, 'l'], [0.5, 'mid'], [0.7, 'r'], [0.82, 'r'], [1, 'mid']),
+  cues: seq([0, 'Hand glijdt omlaag'], [0.32, 'Kom terug'], [0.5, 'Andere kant']) });
+
+// --- Conditie
+def('marcheren', { dur: 2.4, props: '',
+  poses: { l: S({ hip: [200, 214], lean: 2, feet: [foot(228, 292, 20), ground(222)], hands: [[-26, 84, 1], [30, 78, 1]] }),
+           m: S({ hip: [200, 216], lean: 2, feet: [ground(218), ground(222)], hands: [[2, 90, 1], [4, 90, 1]] }),
+           r: S({ hip: [200, 214], lean: 2, feet: [ground(218), foot(232, 292, 20)], hands: [[30, 78, 1], [-26, 84, 1]] }) },
+  keys: seq([0, 'm'], [0.2, 'l'], [0.3, 'l'], [0.5, 'm'], [0.7, 'r'], [0.8, 'r'], [1, 'm']),
+  cues: seq([0, 'Knie omhoog'], [0.5, 'Andere knie']) });
+def('staptik', { dur: 3, props: '',
+  poses: { L: F({ hip: [198, 216], tilt: -2, feet: [[186, GA], [212, GA - 8]], hands: [[-10, 86, 1], [6, 88, 1]] }),
+           M: F({ hip: [220, 220], feet: [[186, GA], [254, GA]] }),
+           R: F({ hip: [242, 216], tilt: 2, feet: [[228, GA - 8], [254, GA]], hands: [[-6, 88, 1], [10, 86, 1]] }) },
+  keys: seq([0, 'L'], [0.12, 'L'], [0.3, 'M'], [0.45, 'R'], [0.62, 'R'], [0.8, 'M'], [0.95, 'L'], [1, 'L']),
+  cues: seq([0, 'Stap opzij'], [0.4, 'Tik bij'], [0.62, 'Andere kant']) });
+def('hielen', { dur: 2.4, props: '',
+  poses: { m: stand(200, { lean: 5 }),
+           n: stand(200, { lean: 7, feet: [ground(214), foot(168, 262, -140)], hands: [[22, 84, 1], [-16, 86, 1]] }),
+           f: stand(200, { lean: 7, feet: [foot(164, 262, -140), ground(220)], hands: [[-16, 86, 1], [22, 84, 1]] }) },
+  keys: seq([0, 'm'], [0.2, 'n'], [0.3, 'n'], [0.5, 'm'], [0.7, 'f'], [0.8, 'f'], [1, 'm']),
+  cues: seq([0, 'Hiel naar je bil'], [0.5, 'Andere been']) });
+def('boksen', { dur: 2, props: '',
+  poses: (() => { const b = { hip: [196, 222], lean: 6, feet: [ground(184), ground(232)] };
+    return { g: S(Object.assign({}, b, { hands: [[30, 34, 1], [34, 30, 1]] })), n: S(Object.assign({}, b, { lean: 9, hands: [[28, 36, 1], [94, 18, 1]] })), f: S(Object.assign({}, b, { lean: 9, hands: [[92, 20, 1], [32, 32, 1]] })) }; })(),
+  keys: seq([0, 'g'], [0.15, 'n'], [0.28, 'n'], [0.45, 'g'], [0.6, 'f'], [0.73, 'f'], [0.9, 'g'], [1, 'g']),
+  cues: seq([0, 'Stoot'], [0.45, 'En de andere']) });
+def('jack', { dur: 3, props: '',
+  poses: { in: F({ hip: [220, 216], feet: [[212, GA], [228, GA]], hands: [[8, 92, 2], [8, 92, 2]] }),
+           r: F({ hip: [232, 216], tilt: -2, feet: [[212, GA], [262, GA]], hands: [[160, 92, 2], [160, 92, 2]] }),
+           l: F({ hip: [208, 216], tilt: 2, feet: [[178, GA], [228, GA]], hands: [[160, 92, 2], [160, 92, 2]] }) },
+  keys: seq([0, 'in'], [0.2, 'r'], [0.3, 'r'], [0.5, 'in'], [0.7, 'l'], [0.8, 'l'], [1, 'in']),
+  cues: seq([0, 'Stap opzij, armen omhoog'], [0.5, 'Andere kant']) });
+def('knieelleboog', { dur: 2.8, props: '',
+  poses: (() => { const hh = [[-6, -34, 1, 1], [-2, -36, 1, 1]];
+    return { m: stand(200, { hands: hh }), n: stand(200, { lean: 18, head: 14, feet: [ground(218), foot(236, 286, 24)], hands: hh }), f: stand(200, { lean: 18, head: 14, feet: [foot(232, 288, 24), ground(222)], hands: hh }) }; })(),
+  keys: seq([0, 'm'], [0.2, 'n'], [0.3, 'n'], [0.5, 'm'], [0.7, 'f'], [0.8, 'f'], [1, 'm']),
+  cues: seq([0, 'Knie naar elleboog'], [0.5, 'Andere kant']) });
+def('schaats', { dur: 3, props: '',
+  poses: { L: F({ hip: [196, 226], tilt: -12, feet: [[184, GA], { a: [196, 322], k: [210, 286] }], hands: [[60, 92, 2], [30, 92, 2]] }),
+           R: F({ hip: [244, 226], tilt: 12, feet: [{ a: [244, 322], k: [230, 286] }, [256, GA]], hands: [[30, 92, 2], [60, 92, 2]] }) },
+  keys: seq([0, 'L'], [0.15, 'L'], [0.5, 'R'], [0.65, 'R'], [1, 'L']),
+  cues: seq([0, 'Stap opzij over'], [0.5, 'En terug']) });
+def('wandelen', { dur: 1.6, props: t => PR.floorDash(t * 62.5), linear: true,
+  poses: { a: walk(200, 'c', 1), b: walk(200, 'p', 1), c: walk(200, 'c', 0), d: walk(200, 'p', 0) },
+  keys: seq([0, 'a'], [0.25, 'b'], [0.5, 'c'], [0.75, 'd'], [1, 'a']),
+  cues: seq([0, 'Stevig doorlopen']) });
+def('trap', { dur: 9, props: PR.stairs, vb: '40 -14 370 384',
+  poses: (() => {
+    const s0 = stand(196, { feet: [ground(212), ground(218)] });
+    const s1 = S({ hip: [214, 208], lean: 10, feet: [ground(212), foot(256, 321)], hands: [[20, 86, 1], [-14, 88, 1]] });
+    const s2 = S({ hip: [252, 186], lean: 6, feet: [foot(254, 304, 20), foot(258, 321)] });
+    const s3 = S({ hip: [266, 172], lean: 10, feet: [foot(300, 287), foot(258, 321, 20)], hands: [[-14, 88, 1], [20, 86, 1]] });
+    const s4 = S({ hip: [300, 150], lean: 3, feet: [foot(300, 287), foot(306, 287)] });
+    const t4 = faceLeft(S({ hip: [300, 150], lean: 3, feet: [foot(296, 287), foot(290, 287)] }));
+    const t3 = faceLeft(S({ hip: [284, 168], lean: 6, feet: [foot(300, 287), foot(260, 321)], hands: [[20, 86, 1], [-14, 88, 1]] }));
+    const t2 = faceLeft(S({ hip: [258, 186], lean: 4, feet: [foot(254, 321), foot(258, 321)] }));
+    const t1 = faceLeft(S({ hip: [238, 206], lean: 6, feet: [foot(214, GA), foot(254, 321)], hands: [[-14, 88, 1], [20, 86, 1]] }));
+    const t0 = faceLeft(S({ hip: [200, 216], lean: 2, feet: [foot(186, GA), foot(180, GA)] }));
+    return { s0, s1, s2, s3, s4, t4, t3, t2, t1, t0 }; })(),
+  keys: seq([0, 's0'], [0.06, 's0'], [0.14, 's1'], [0.22, 's2'], [0.3, 's3'], [0.4, 's4'], [0.46, 's4'], [0.5, 't4'], [0.58, 't3'], [0.66, 't2'], [0.76, 't1'], [0.86, 't0'], [0.94, 't0'], [0.97, 's0'], [1, 's0']),
+  cues: seq([0, 'Trap op'], [0.46, 'Omdraaien'], [0.5, 'Rustig naar beneden']) });
+
+// --- Balans
+def('eenbeen', { dur: 6, props: PR.counter,
+  poses: { a: S({ hip: [210, 216], lean: 2, feet: [ground(226), foot(196, 326, 12)], hands: onCounter }),
+           b: S({ hip: [212, 216], lean: 3, feet: [ground(226), foot(198, 326, 14)], hands: onCounter }) },
+  keys: seq([0, 'a'], [0.5, 'b'], [1, 'a']),
+  cues: seq([0, 'Kijk naar een vast punt'], [0.5, 'Rustig blijven ademen']) });
+def('koord', { dur: 2.4, props: t => PR.line + PR.floorDash(t * 20), linear: true,
+  poses: (() => { const mk = (w, k) => { const p = walk(200, k, w, 1, { lean: 2 }); p.hands = [[16, 82, 1, 1], [22, 80, 1, 1]];
+      if (k === 'c') { p.feet[w] = ground(236); p.feet[1 - w] = ground(212, 12); p.hip = [200, 216]; } return p; };
+    return { a: mk(1, 'c'), b: mk(1, 'p'), c: mk(0, 'c'), d: mk(0, 'p') }; })(),
+  keys: seq([0, 'a'], [0.25, 'b'], [0.5, 'c'], [0.75, 'd'], [1, 'a']),
+  cues: seq([0, 'Hiel tegen je tenen']) });
+def('tandem', { dur: 6, props: PR.line,
+  poses: { a: S({ hip: [208, 216], lean: 1, feet: [ground(206), ground(232)], hands: [[18, 82, 1], [22, 80, 1]] }),
+           b: S({ hip: [210, 216], lean: 3, feet: [ground(206), ground(232)], hands: [[22, 80, 1], [18, 82, 1]] }) },
+  keys: seq([0, 'a'], [0.5, 'b'], [1, 'a']),
+  cues: seq([0, 'Voeten achter elkaar'], [0.5, 'Sta stil, adem rustig']) });
+def('verplaatsen', { dur: 4, props: '',
+  poses: { l: F({ hip: [208, 217], tilt: 3, feet: [[198, GA], [242, GA]], hands: hipsHands(208) }),
+           r: F({ hip: [232, 217], tilt: -3, feet: [[198, GA], [242, GA]], hands: hipsHands(232) }) },
+  keys: seq([0, 'l'], [0.15, 'l'], [0.5, 'r'], [0.65, 'r'], [1, 'l']),
+  cues: seq([0, 'Gewicht naar rechts'], [0.5, 'Gewicht naar links']) });
+def('klok', { dur: 5, props: PR.counter,
+  poses: (() => { const b = { hip: [212, 216], lean: 3, hands: onCounter }, st = ground(222);
+    return { m: S(Object.assign({}, b, { feet: [st, foot(206, 338, 10)] })), f: S(Object.assign({}, b, { lean: 1, feet: [st, ground(274)] })),
+             s: S(Object.assign({}, b, { feet: [st, foot(212, 350, 10)] })), k: S(Object.assign({}, b, { lean: 6, feet: [st, ground(168, 30)] })) }; })(),
+  keys: seq([0, 'm'], [0.12, 'f'], [0.25, 'f'], [0.38, 'm'], [0.5, 's'], [0.6, 's'], [0.72, 'm'], [0.84, 'k'], [0.94, 'k'], [1, 'm']),
+  cues: seq([0, 'Tik naar voren'], [0.38, 'Opzij'], [0.72, 'Naar achter']) });
+def('opstalopen', { dur: 12, props: PR.chair, vb: '40 30 380 340',
+  poses: (() => {
+    const sitp = sit({ hands: [[150, 290, 0], [154, 290, 0]] }), lean = S({ hip: [168, 270], lean: 38, feet: SIT.feet, hands: [[30, 70, 1], [34, 68, 1]] });
+    const up = stand(198, { feet: [ground(222), ground(230)] });
+    const w = [walk(226, 'c', 1), walk(251, 'p', 1), walk(276, 'c', 0), walk(301, 'p', 0), walk(326, 'c', 1)];
+    const top = stand(334, { feet: [ground(348), ground(354)] });
+    const turn = faceLeft(stand(334, { feet: [ground(332), ground(326)] }));
+    const b = [walk(306, 'c', 1, -1), walk(281, 'p', 1, -1), walk(256, 'c', 0, -1), walk(231, 'p', 0, -1), walk(206, 'c', 1, -1)];
+    const back = faceLeft(stand(198, { feet: [ground(184), ground(178)] }));
+    return { sitp, lean, up, w0: w[0], w1: w[1], w2: w[2], w3: w[3], w4: w[4], top, turn, b0: b[0], b1: b[1], b2: b[2], b3: b[3], b4: b[4], back }; })(),
+  keys: seq([0, 'sitp'], [0.05, 'sitp'], [0.1, 'lean'], [0.15, 'up'], [0.2, 'w0'], [0.25, 'w1'], [0.3, 'w2'], [0.35, 'w3'], [0.4, 'w4'], [0.45, 'top'], [0.5, 'turn'],
+    [0.55, 'b0'], [0.6, 'b1'], [0.65, 'b2'], [0.7, 'b3'], [0.75, 'b4'], [0.8, 'back'], [0.85, 'up'], [0.9, 'lean'], [0.95, 'sitp'], [1, 'sitp']),
+  cues: seq([0, 'Sta op'], [0.18, 'Loop drie meter'], [0.45, 'Draai om'], [0.55, 'Loop terug'], [0.85, 'Ga weer zitten']) });
+
+// --- Souplesse
+def('schouderrol', { dur: 3.2, props: '', fn: ph => { const a = ph * 2 * Math.PI; return stand(200, { sh: [-6 * Math.sin(a), -7 * (0.5 + 0.5 * Math.cos(a)) + 2] }); },
+  cues: seq([0, 'Schouders omhoog'], [0.3, 'Naar achter'], [0.6, 'En omlaag']) });
+def('nek', { dur: 6, props: '',
+  poses: { m: F({ hip: [220, 216], feet: [[208, GA], [232, GA]] }), l: F({ hip: [220, 216], turn: -1, feet: [[208, GA], [232, GA]] }), r: F({ hip: [220, 216], turn: 1, feet: [[208, GA], [232, GA]] }) },
+  keys: seq([0, 'm'], [0.2, 'l'], [0.34, 'l'], [0.5, 'm'], [0.7, 'r'], [0.84, 'r'], [1, 'm']),
+  cues: seq([0, 'Kijk naar links'], [0.5, 'Kijk naar rechts']) });
+def('armcirkel', { dur: 2, props: '', fn: ph => { const a = ph * 2 * Math.PI, r = 12;
+    return F({ hip: [220, 216], feet: [[206, GA], [234, GA]], hands: [[-92 + r * Math.cos(a), 6 + r * Math.sin(a), 1, 1], [92 - r * Math.cos(a), 6 + r * Math.sin(a), 1, 1]] }); },
+  cues: seq([0, 'Rustige cirkels']) });
+def('heup', { dur: 4, props: '', fn: ph => { const a = ph * 2 * Math.PI, hx = 220 + 11 * Math.cos(a);
+    return F({ hip: [hx, 217 + 2 * Math.sin(a)], tilt: -4 * Math.cos(a), feet: [[202, GA], [238, GA]], hands: hipsHands(hx) }); },
+  cues: seq([0, 'Rustige cirkels met je bekken']) });
+def('hamstring', { dur: 7, props: PR.chair,
+  poses: (() => { const b = { hip: [168, 283], feet: [ground(236), foot(300, 344, -34)] };
+    return { up: S(Object.assign({}, b, { lean: 6, hands: [[226, 282, 0], [230, 280, 0]] })), fw: S(Object.assign({}, b, { lean: 32, head: 20, hands: [[250, 296, 0], [254, 294, 0]] })) }; })(),
+  keys: seq([0, 'up'], [0.15, 'up'], [0.35, 'fw'], [0.85, 'fw'], [1, 'up']),
+  cues: seq([0, 'Hiel op de grond'], [0.2, 'Rechte rug, licht voorover'], [0.85, 'Rustig terug']) });
+def('kuitrek', { dur: 7, props: PR.wall,
+  poses: { a: S({ hip: [222, 228], lean: 18, feet: [ground(262), ground(178)], hands: [[303, 152, 0], [303, 148, 0]] }),
+           b: S({ hip: [230, 236], lean: 26, feet: [ground(262), ground(178)], hands: [[303, 152, 0], [303, 148, 0]] }) },
+  keys: seq([0, 'a'], [0.15, 'a'], [0.35, 'b'], [0.85, 'b'], [1, 'a']),
+  cues: seq([0, 'Achterste hiel op de grond'], [0.3, 'Leun naar voren'], [0.85, 'Rustig terug']) });
+def('bovenbeen', { dur: 7, props: PR.counter,
+  poses: { a: S({ hip: [206, 216], lean: 2, feet: [ground(222), ground(214)], hands: [[0, 90, 1], [262, 194, 0]] }),
+           b: S({ hip: [206, 216], lean: 4, feet: [ground(222), foot(184, 228, -150)], hands: [[182, 222, 0], [262, 194, 0]] }) },
+  keys: seq([0, 'a'], [0.1, 'a'], [0.3, 'b'], [0.85, 'b'], [1, 'a']),
+  cues: seq([0, 'Hiel naar je bil'], [0.3, 'Knieën naast elkaar'], [0.85, 'Rustig loslaten']) });
+def('borst', { dur: 6, props: '',
+  poses: { a: stand(200, { hands: [[-28, 80, 1], [-24, 80, 1]] }), b: stand(200, { lean: -5, head: -8, sh: [-3, 0], hands: [[-46, 66, 1], [-42, 66, 1]] }) },
+  keys: seq([0, 'a'], [0.15, 'a'], [0.4, 'b'], [0.85, 'b'], [1, 'a']),
+  cues: seq([0, 'Handen achter je rug'], [0.3, 'Borst naar voren'], [0.85, 'Ontspan']) });
+def('katkoe', { dur: 6, props: PR.chair,
+  poses: { n: sit({ lean: 4, hands: [[214, 280, 0], [218, 278, 0]] }), bol: sit({ lean: 16, head: 46, curve: 1, hands: [[214, 280, 0], [218, 278, 0]] }), hol: sit({ lean: -2, head: -14, curve: -1, hands: [[214, 280, 0], [218, 278, 0]] }) },
+  keys: seq([0, 'n'], [0.25, 'bol'], [0.4, 'bol'], [0.65, 'hol'], [0.8, 'hol'], [1, 'n']),
+  cues: seq([0, 'Rug bol, kin naar je borst'], [0.45, 'Rug hol, borst vooruit']) });
+def('adem', { dur: 10, props: PR.chair,
+  poses: { out: sit({ lean: 2, head: 0, hands: [[184, 236, 0], [188, 240, 0]] }), in: sit({ lean: 0, head: -3, belly: 7, hands: [[190, 236, 0], [194, 240, 0]] }) },
+  keys: seq([0, 'out'], [0.4, 'in'], [1, 'out']),
+  cues: seq([0, 'Adem in door je neus'], [0.4, 'Adem uit door je mond']) });
+
+/* ---------- Tijd -> houding ---------- */
+function poseAt(ex, phase) {
+  phase = ((phase % 1) + 1) % 1;
+  if (ex.fn) return ex.fn(phase);
+  const k = ex.keys;
+  for (let i = 0; i < k.length - 1; i++) {
+    if (phase >= k[i][0] && phase <= k[i + 1][0]) {
+      const span = k[i + 1][0] - k[i][0] || 1, u = (phase - k[i][0]) / span;
+      return lerp(ex.poses[k[i][1]], ex.poses[k[i + 1][1]], ex.linear ? u : ease(u));
+    }
+  }
+  return ex.poses[k[0][1]];
+}
+function fullPose(ex, t) {
+  const ph = t / ex.dur, body = poseAt(ex, ph);
+  const breath = Math.sin(t * 2 * Math.PI / 3.6);
+  if (body.v === 1) {
+    const lag = poseAt(ex, ph - 0.03);
+    return Object.assign({}, body, { breath, turn: lag.turn, hands: lag.hands.map((h, i) => Math.round(h[2]) === 0 ? body.hands[i] : h) });
+  }
+  const lag = poseAt(ex, ph - 0.035), prev = poseAt(ex, ph - 0.07);
+  const still = Math.abs(body.lean) > 60 ? 0 : 1;
+  return Object.assign({}, body, {
+    hip: [body.hip[0] + 0.8 * still * Math.sin(t * 2 * Math.PI / 4.4), body.hip[1]],
+    head: lag.head + (body.lean - prev.lean) * -0.6 * still, breath,
+    hands: body.hands.map((h, i) => Math.round(h[2]) === 0 ? h : lag.hands[i])
+  });
+}
+
+/* ---------- Tekenen ---------- */
+function limbShape(p, q, w1, w2, c, extra = '') {
+  const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len, r1 = w1 / 2, r2 = w2 / 2;
+  return `<path d="M ${f1(p[0] + nx * r1)} ${f1(p[1] + ny * r1)} L ${f1(q[0] + nx * r2)} ${f1(q[1] + ny * r2)} A ${f1(r2)} ${f1(r2)} 0 0 0 ${f1(q[0] - nx * r2)} ${f1(q[1] - ny * r2)} L ${f1(p[0] - nx * r1)} ${f1(p[1] - ny * r1)} A ${f1(r1)} ${f1(r1)} 0 0 0 ${f1(p[0] + nx * r1)} ${f1(p[1] + ny * r1)} Z" fill="${c}"${extra}/>`;
+}
+const P = (x, y) => `${f1(x)} ${f1(y)}`;
+const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+const unit = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / d, (q[1] - p[1]) / d]; };
+const line = (p, q, c, w, o = 1) => `<path d="M ${P(...p)} L ${P(...q)}" stroke="${c}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round" fill="none"/>`;
+const build = fig => fig === 'man' ? { arm: 1.05, back: 19, chest: 21, belly: 21, hip: 17, pel: 19, shw: 25, hipw: 18 } : { arm: 1.0, back: 17, chest: 20, belly: 19, hip: 19, pel: 20, shw: 22, hipw: 20 };
+
+function bottle(c, ang) {
+  return `<g transform="rotate(${f1(ang)} ${f1(c[0])} ${f1(c[1])})"><rect x="${f1(c[0] - 5)}" y="${f1(c[1] - 13)}" width="10" height="26" rx="4" fill="var(--fx-bottle)" fill-opacity=".85"/><rect x="${f1(c[0] - 3)}" y="${f1(c[1] - 17)}" width="6" height="5" rx="1.5" fill="var(--fx-cap)"/></g>`;
+}
+function handShape(mid, end, isBottle) {
+  const hdir = unit(mid, end), hn = [-hdir[1], hdir[0]];
+  const ang = Math.atan2(hdir[1], hdir[0]) * 180 / Math.PI;
+  const hc = [end[0] + hdir[0] * 2, end[1] + hdir[1] * 2];
+  let g = '';
+  if (isBottle) g += bottle([hc[0] + hdir[0] * 3, hc[1] + hdir[1] * 3], ang);
+  g += `<ellipse cx="${f1(hc[0])}" cy="${f1(hc[1])}" rx="8.5" ry="6.5" transform="rotate(${f1(ang)} ${f1(hc[0])} ${f1(hc[1])})" fill="var(--fx-skin)"/>`;
+  const tc = [hc[0] - hn[0] * 5 - hdir[0], hc[1] - hn[1] * 5 - hdir[1]];
+  g += `<ellipse cx="${f1(tc[0])}" cy="${f1(tc[1])}" rx="4.5" ry="2.6" transform="rotate(${f1(ang + 25)} ${f1(tc[0])} ${f1(tc[1])})" fill="var(--fx-skin)" stroke="var(--fx-face)" stroke-opacity=".15" stroke-width=".8"/>`;
+  return g;
+}
+function shoe(ank, h, far, lace) {
+  const r = rad(h), d = [Math.cos(r), Math.sin(r)], dn = [-Math.sin(r), Math.cos(r)];
+  const a = [ank[0], ank[1]];
+  const toe = [a[0] + L.foot * d[0], a[1] + L.foot * d[1]], heel = [a[0] - 5 * d[0], a[1] - 5 * d[1]];
+  const top = [a[0] + d[0] * 7 - dn[0] * 4, a[1] + d[1] * 7 - dn[1] * 4];
+  const o = (p, k, m = 0) => P(p[0] + dn[0] * k + d[0] * m, p[1] + dn[1] * k + d[1] * m);
+  let g = `<path d="M ${o(heel, -5)} Q ${o(top, -3)} ${o(toe, -1)} Q ${o(toe, 3, 6)} ${o(toe, 5)} L ${o(heel, 5)} Q ${o(heel, 0, -4)} ${o(heel, -5)} Z" fill="var(--fx-shoe)" fill-opacity="${far ? 0.75 : 1}"/>`;
+  g += line([heel[0] + dn[0] * 5, heel[1] + dn[1] * 5], [toe[0] + dn[0] * 4.5, toe[1] + dn[1] * 4.5], 'var(--fx-sole)', 3.2, far ? 0.6 : 1);
+  if (lace) g += line([top[0] - dn[0] * 1.5 - d[0] * 2, top[1] - dn[1] * 1.5 - d[1] * 2], [top[0] + d[0] * 6 + dn[0], top[1] + d[1] * 6 + dn[1]], 'var(--fx-sole)', 1.4, 0.8);
+  return g;
+}
+// Hoofd in zijaanzicht; wordt als geheel gedraaid
+function headSide(hd, fig) {
+  const H = (dx, dy) => P(hd[0] + dx, hd[1] + dy);
+  let o = '';
+  if (fig === 'vrouw') o += `<ellipse cx="${f1(hd[0] - 15)}" cy="${f1(hd[1] - 4)}" rx="8" ry="7.5" fill="var(--fx-hair)"/><path d="M ${H(-20, -6)} q 5 -3 9 1 M ${H(-20, -1)} q 5 -2 8 1" stroke="var(--fx-hair-line)" stroke-width="1" fill="none"/>`;
+  o += `<ellipse cx="${f1(hd[0])}" cy="${f1(hd[1])}" rx="${L.head - 1}" ry="${L.head}" fill="var(--fx-skin)"/>`;
+  o += `<path d="M ${H(14, -4)} Q ${H(20, 3)} ${H(15, 5)} Z" fill="var(--fx-skin)"/><path d="M ${H(15.5, 5)} q -1.5 1 -3 0.5" stroke="var(--fx-face)" stroke-opacity=".35" stroke-width="1" fill="none" stroke-linecap="round"/>`;
+  if (fig === 'vrouw') {
+    o += `<path d="M ${H(-16, 6)} C ${H(-20, -18)} ${H(6, -24)} ${H(15, -6)} C ${H(6, -12)} ${H(-4, -8)} ${H(-8, 8)} Z" fill="var(--fx-hair)"/><path d="M ${H(-10, -12)} q 10 -8 20 -2 M ${H(-12, -6)} q 8 -6 16 -3" stroke="var(--fx-hair-line)" stroke-width="1" fill="none"/>`;
+  } else {
+    o += `<path d="M ${H(-16, 2)} C ${H(-17, -16)} ${H(4, -22)} ${H(13, -10)} C ${H(4, -12)} ${H(-6, -10)} ${H(-10, 4)} Z" fill="var(--fx-hair)"/><path d="M ${H(-12, -8)} q 8 -7 18 -4" stroke="var(--fx-hair-line)" stroke-width="1" fill="none"/>`;
+  }
+  o += `<ellipse cx="${f1(hd[0] - 3)}" cy="${f1(hd[1] + 1)}" rx="3.2" ry="4.4" fill="var(--fx-skin)" stroke="var(--fx-face)" stroke-opacity=".3"/>`;
+  if (fig === 'vrouw') o += `<circle cx="${f1(hd[0] - 3)}" cy="${f1(hd[1] + 6.5)}" r="1.6" fill="var(--fx-gold)"/>`;
+  o += `<ellipse cx="${f1(hd[0] + 9)}" cy="${f1(hd[1] - 2)}" rx="1.7" ry="2.1" fill="var(--fx-face)"/>`;
+  o += `<path d="M ${H(6, -7)} q 3.5 -2 7 0" stroke="var(--fx-hair-line)" stroke-width="1.8" stroke-linecap="round" fill="none"/>`;
+  o += `<path d="M ${H(4.5, -2.5)} l -1.6 -0.8" stroke="var(--fx-face)" stroke-opacity=".25" stroke-width=".8" stroke-linecap="round"/>`;
+  o += `<circle cx="${f1(hd[0] + 7)}" cy="${f1(hd[1] + 5)}" r="3.4" fill="var(--fx-blush)" fill-opacity=".35"/>`;
+  o += `<path d="M ${H(9, 9)} q 3 1.8 5.5 -0.4" fill="none" stroke="var(--fx-face)" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round"/>`;
+  if (fig === 'man') o += `<circle cx="${f1(hd[0] + 9.5)}" cy="${f1(hd[1] - 1.5)}" r="4.6" fill="#fff" fill-opacity=".15" stroke="var(--fx-face)" stroke-width="1.3"/>` + line([hd[0] + 5, hd[1] - 2], [hd[0] - 1, hd[1] - 1], 'var(--fx-face)', 1.2);
+  return o;
+}
+
+function drawSide(pose, fig) {
+  const W = build(fig);
+  const [hx, hy] = pose.hip, a = rad(pose.lean);
+  const tl = L.torso * (1 + pose.breath * 0.006);
+  const sh = [hx + tl * Math.sin(a) + pose.sh[0], hy - tl * Math.cos(a) + pose.sh[1]];
+  const ha = rad(pose.head);
+  const nk = [sh[0] + L.neck * Math.sin(ha) + 2 * Math.cos(a), sh[1] - L.neck * Math.cos(ha) + 2 * Math.sin(a)];
+  const hd = [nk[0] + (L.head - 3) * Math.sin(ha) + 3 * Math.cos(ha), nk[1] - (L.head - 3) * Math.cos(ha) + 3 * Math.sin(ha)];
+  const fwd = [Math.cos(a), Math.sin(a)];
+  const tu = unit([hx, hy], sh), tf = [-tu[1], tu[0]], tlen = Math.hypot(sh[0] - hx, sh[1] - hy);
+  const T = (k, fw) => [hx + tu[0] * tlen * k + tf[0] * fw, hy + tu[1] * tlen * k + tf[1] * fw];
+  const isBottle = pose.bottle > 0.5;
+  let out = '';
+
+  const leg = (i, far) => {
+    const f = pose.feet[i];
+    const hip = [hx + (far ? -3 : 2) * fwd[0], hy + (far ? -3 : 2) * fwd[1]];
+    const k = ik(hip[0], hip[1], f.a[0], f.a[1], L.thigh, L.shin, -1);
+    const pc = far ? 'var(--fx-pants-far)' : 'var(--fx-pants)';
+    let g = limbShape(hip, k.mid, 36, 24, pc) + limbShape(k.mid, k.end, 23, 16, pc);
+    g += line(mix(k.mid, k.end, 0.15), mix(k.mid, k.end, 0.85), '#000', 1.3, far ? 0.12 : 0.25);
+    g += limbShape(mix(k.mid, k.end, 0.9), k.end, 17, 17, '#000', ' fill-opacity=".14"');
+    const r = rad(f.h);
+    g += limbShape(k.end, [k.end[0] - 4 * Math.sin(r), k.end[1] + 4 * Math.cos(r)], 11, 11, 'var(--fx-sock)');
+    g += shoe([k.end[0] - 6 * Math.sin(r), k.end[1] + 6 * Math.cos(r)], f.h, far, !far);
+    return g;
+  };
+  const arm = (i, far) => {
+    const t = pose.hands[i], mode = Math.round(t[2]), bend = t[3] >= 0 ? 1 : -1;
+    const s0 = [sh[0] - fwd[0] * (far ? 4 : -2) + Math.sin(a) * 3, sh[1] - fwd[1] * (far ? 4 : -2) + 4];
+    let tx, ty;
+    if (mode === 2) { const q = rad(t[0]); tx = s0[0] + t[1] * Math.sin(q); ty = s0[1] + t[1] * Math.cos(q); }
+    else if (mode === 1) { tx = sh[0] + t[0]; ty = sh[1] + t[1]; }
+    else { tx = t[0]; ty = t[1]; }
+    const r = ik(s0[0], s0[1], tx, ty, L.upper, L.fore, bend);
+    const c = far ? 'var(--fx-shirt-far)' : 'var(--fx-shirt)';
+    let g = limbShape(r.mid, r.end, 14 * W.arm, 10.5 * W.arm, 'var(--fx-skin)');
+    g += handShape(r.mid, r.end, isBottle);
+    g += limbShape(s0, r.mid, 21 * W.arm, 16 * W.arm, c);
+    g += limbShape(mix(s0, r.mid, 0.8), mix(s0, r.mid, 1.02), 17.5 * W.arm, 17 * W.arm, c);
+    const cu = mix(s0, r.mid, 0.8), u = unit(s0, r.mid), cn = [-u[1], u[0]];
+    g += line([cu[0] + cn[0] * 8, cu[1] + cn[1] * 8], [cu[0] - cn[0] * 8, cu[1] - cn[1] * 8], '#000', 1.2, 0.2);
+    return g;
+  };
+  out += arm(0, true) + leg(0, true) + leg(1, false);
+  out += `<circle cx="${f1(hx)}" cy="${f1(hy)}" r="${W.pel}" fill="var(--fx-pants)"/>`;
+  // romp met kromming (bol/hol) en buik
+  const chest = W.chest + pose.breath * 0.9, cv = pose.curve * 9, bl = pose.belly;
+  const pts = { hb: T(-0.04, -W.hip), wb: T(0.45, -W.back * 0.85 - cv), sb: T(1.0, -W.back), st: T(1.12, 0), sf: T(1.0, 12),
+    cf: T(0.72, chest - cv * 0.3), bf: T(0.3, W.belly + bl + cv * 0.4), hf: T(-0.02, W.hip), hbot: T(-0.18, 0) };
+  const Q = k => P(...pts[k]);
+  out += `<path d="M ${Q('hb')} Q ${Q('wb')} ${Q('sb')} Q ${Q('st')} ${Q('sf')} Q ${Q('cf')} ${Q('bf')} Q ${Q('hf')} ${Q('hf')} Q ${Q('hbot')} ${Q('hb')} Z" fill="var(--fx-shirt)"/>`;
+  out += `<path d="M ${P(...T(0.02, -W.hip + 2))} Q ${P(...T(0.5, -W.back * 0.85 + 1 - cv))} ${P(...T(0.97, -W.back + 2))} L ${P(...T(0.92, -W.back + 9))} Q ${P(...T(0.5, -W.back * 0.85 + 7 - cv))} ${P(...T(0.06, -W.hip + 8))} Z" fill="#000" fill-opacity=".1"/>`;
+  out += `<path d="M ${P(...T(-0.02, -W.hip + 3))} Q ${P(...T(-0.13, 0))} ${P(...T(0.0, W.hip - 2))}" stroke="#000" stroke-opacity=".18" stroke-width="1.3" fill="none"/>`;
+  out += `<path d="M ${P(...T(0.12, 3))} Q ${P(...T(0.5, 5))} ${P(...T(0.88, 2))}" stroke="#000" stroke-opacity=".08" stroke-width="1.2" fill="none"/>`;
+  out += limbShape([sh[0] + 2 * Math.cos(a), sh[1] + 4], nk, 14, 12, 'var(--fx-skin)');
+  out += `<path d="M ${P(...T(1.06, -8))} Q ${P(...T(1.0, 2))} ${P(...T(1.07, 12))}" stroke="var(--fx-shirt-far)" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
+  out += `<g transform="rotate(${f1(pose.head)} ${f1(hd[0])} ${f1(hd[1])})">${headSide(hd, fig)}</g>`;
+  out += arm(1, false);
+  if (pose.dir < 0) out = `<g transform="matrix(-1 0 0 1 ${f1(2 * hx)} 0)">${out}</g>`;
+  return out;
+}
+
+function drawFront(pose, fig) {
+  const W = build(fig);
+  const [hx, hy] = pose.hip, t = rad(pose.tilt);
+  const u = [Math.sin(t), -Math.cos(t)], r = [Math.cos(t), Math.sin(t)];
+  const tl = L.torso * (1 + pose.breath * 0.006);
+  const sc = [hx + u[0] * tl + pose.sh[0], hy + u[1] * tl + pose.sh[1]];
+  const tw = 1 - 0.32 * Math.abs(pose.twist), sw = W.shw * tw, ts = pose.twist * 5;
+  const shp = s => [sc[0] + r[0] * (s * sw + ts) - u[0] * 5, sc[1] + r[1] * (s * sw + ts) - u[1] * 5];
+  const isBottle = pose.bottle > 0.5;
+  let out = '';
+  // benen
+  const legs = [-1, 1].map((s, i) => {
+    const f = pose.feet[i], j = [hx + s * 10, hy + 1];
+    let mid, end;
+    if (f.kOn > 0.5) { mid = f.k; end = f.a; } else { const k = ik(j[0], j[1], f.a[0], f.a[1], L.thigh, L.shin, s < 0 ? 1 : -1); mid = k.mid; end = k.end; }
+    let g = limbShape(j, mid, 34, 23, 'var(--fx-pants)') + limbShape(mid, end, 22, 15, 'var(--fx-pants)');
+    g += line(mix(mid, end, 0.15), mix(mid, end, 0.85), '#000', 1.2, 0.18);
+    g += limbShape(mix(mid, end, 0.9), end, 16, 16, '#000', ' fill-opacity=".14"');
+    g += limbShape(end, [end[0], end[1] + 4], 11, 11, 'var(--fx-sock)');
+    g += `<ellipse cx="${f1(end[0] + s * 2)}" cy="${f1(end[1] + 9)}" rx="10" ry="6.5" fill="var(--fx-shoe)"/>`;
+    g += line([end[0] + s * 2 - 9, end[1] + 14], [end[0] + s * 2 + 9, end[1] + 14], 'var(--fx-sole)', 3);
+    return g;
+  });
+  out += legs[0] + legs[1];
+  out += `<path d="M ${P(hx - W.hipw, hy - 8)} L ${P(hx + W.hipw, hy - 8)} Q ${P(hx + W.hipw + 2, hy + 18)} ${P(hx + 12, hy + 20)} L ${P(hx - 12, hy + 20)} Q ${P(hx - W.hipw - 2, hy + 18)} ${P(hx - W.hipw, hy - 8)} Z" fill="var(--fx-pants)"/>`;
+  // romp
+  const at = (k, s) => [hx + u[0] * tl * k + r[0] * s, hy + u[1] * tl * k + r[1] * s];
+  const L0 = at(-0.12, -W.hipw), R0 = at(-0.12, W.hipw), Lw = at(0.45, -W.hipw + 4 + (fig === 'man' ? 2 : 0)), Rw = at(0.45, W.hipw - 4 + (fig === 'man' ? 2 : 0));
+  const Ls = shp(-1), Rs = shp(1), top = [sc[0] + ts - u[0] * 2, sc[1] - u[1] * 2];
+  out += `<path d="M ${P(...L0)} Q ${P(...Lw)} ${P(Ls[0] - r[0] * 4, Ls[1] - r[1] * 4)} Q ${P(Ls[0] + u[0] * 9, Ls[1] + u[1] * 9)} ${P(...top)} Q ${P(Rs[0] + u[0] * 9, Rs[1] + u[1] * 9)} ${P(Rs[0] + r[0] * 4, Rs[1] + r[1] * 4)} Q ${P(...Rw)} ${P(...R0)} Q ${P(...at(-0.2, 0))} ${P(...L0)} Z" fill="var(--fx-shirt)"/>`;
+  out += `<path d="M ${P(...at(-0.08, -W.hipw + 3))} Q ${P(...at(-0.16, 0))} ${P(...at(-0.08, W.hipw - 3))}" stroke="#000" stroke-opacity=".18" stroke-width="1.3" fill="none"/>`;
+  out += `<path d="M ${P(...at(0.1, -W.hipw + 3))} Q ${P(...at(0.5, -W.hipw + 1))} ${P(Ls[0] + r[0] * 2 - u[0] * 2, Ls[1] + r[1] * 2 - u[1] * 2)} L ${P(Ls[0] + r[0] * 8, Ls[1] + r[1] * 8)} Q ${P(...at(0.5, -W.hipw + 8))} ${P(...at(0.1, -W.hipw + 9))} Z" fill="#000" fill-opacity=".08"/>`;
+  // nek en hoofd
+  const ht = t * 0.5, uh = [Math.sin(ht), -Math.cos(ht)];
+  const nk = [top[0] + uh[0] * 10, top[1] + uh[1] * 10], hd = [top[0] + uh[0] * 26, top[1] + uh[1] * 26];
+  out += limbShape([top[0] + u[0] * 4, top[1] + u[1] * 4], nk, 15, 13, 'var(--fx-skin)');
+  out += `<path d="M ${P(top[0] - r[0] * 9 + u[0] * 2, top[1] - r[1] * 9 + u[1] * 2)} Q ${P(top[0] - u[0] * 6, top[1] - u[1] * 6)} ${P(top[0] + r[0] * 9 + u[0] * 2, top[1] + r[1] * 9 + u[1] * 2)}" stroke="var(--fx-shirt-far)" stroke-width="3.2" stroke-linecap="round" fill="none"/>`;
+  out += `<g transform="rotate(${f1(ht * 180 / Math.PI)} ${f1(hd[0])} ${f1(hd[1])})">${headFront(hd, fig, pose.turn)}</g>`;
+  // armen
+  [-1, 1].forEach((s, i) => {
+    const h = pose.hands[i], mode = Math.round(h[2]), bend = (h[3] >= 0 ? 1 : -1) * (s < 0 ? 1 : -1);
+    const s0 = shp(s);
+    let tx, ty;
+    if (mode === 2) { const q = rad(h[0]); tx = s0[0] + s * h[1] * Math.sin(q); ty = s0[1] + h[1] * Math.cos(q); }
+    else if (mode === 1) { tx = s0[0] + h[0]; ty = s0[1] + h[1]; }
+    else { tx = h[0]; ty = h[1]; }
+    const k = ik(s0[0], s0[1], tx, ty, L.upper, L.fore, bend);
+    out += limbShape(k.mid, k.end, 14 * W.arm, 10.5 * W.arm, 'var(--fx-skin)');
+    const hdir = unit(k.mid, k.end), hc = [k.end[0] + hdir[0] * 3, k.end[1] + hdir[1] * 3];
+    if (isBottle) out += bottle([hc[0] + hdir[0] * 2, hc[1] + hdir[1] * 2], Math.atan2(hdir[1], hdir[0]) * 180 / Math.PI + 90);
+    out += `<circle cx="${f1(hc[0])}" cy="${f1(hc[1])}" r="7.5" fill="var(--fx-skin)"/>`;
+    out += limbShape(s0, k.mid, 21 * W.arm, 16 * W.arm, 'var(--fx-shirt)');
+    const cu = mix(s0, k.mid, 0.8), uu = unit(s0, k.mid), cn = [-uu[1], uu[0]];
+    out += limbShape(cu, mix(s0, k.mid, 1.02), 17.5 * W.arm, 17 * W.arm, 'var(--fx-shirt)');
+    out += line([cu[0] + cn[0] * 8, cu[1] + cn[1] * 8], [cu[0] - cn[0] * 8, cu[1] - cn[1] * 8], '#000', 1.2, 0.2);
+  });
+  return out;
+}
+function headFront(hd, fig, turn) {
+  const H = (dx, dy) => P(hd[0] + dx, hd[1] + dy), tx = turn * 8;
+  let o = '';
+  if (fig === 'vrouw') o += `<ellipse cx="${f1(hd[0] - turn * 8)}" cy="${f1(hd[1] - 17)}" rx="9" ry="7" fill="var(--fx-hair)"/>`;
+  // oren
+  const earL = -15 + Math.max(0, turn) * 4, earR = 15 + Math.min(0, turn) * 4;
+  if (turn < 0.7) o += `<ellipse cx="${f1(hd[0] + earL)}" cy="${f1(hd[1] + 1)}" rx="3.4" ry="5" fill="var(--fx-skin)"/>`;
+  if (turn > -0.7) o += `<ellipse cx="${f1(hd[0] + earR)}" cy="${f1(hd[1] + 1)}" rx="3.4" ry="5" fill="var(--fx-skin)"/>`;
+  o += `<ellipse cx="${f1(hd[0] + turn * 1.5)}" cy="${f1(hd[1])}" rx="${f1(15 - Math.abs(turn) * 1.5)}" ry="17" fill="var(--fx-skin)"/>`;
+  if (fig === 'vrouw') {
+    o += `<path d="M ${H(-16, 4)} C ${H(-18, -20)} ${H(16, -22)} ${H(16, 4)} C ${H(14, -8)} ${H(4 + tx, -12)} ${H(-2 + tx, -9)} C ${H(-8 + tx, -12)} ${H(-14, -6)} ${H(-16, 4)} Z" fill="var(--fx-hair)"/>`;
+    o += `<path d="M ${H(-8, -14)} q 6 -4 12 -1 M ${H(4, -15)} q 5 0 9 4" stroke="var(--fx-hair-line)" stroke-width="1" fill="none"/>`;
+    if (turn < 0.7) o += `<circle cx="${f1(hd[0] + earL)}" cy="${f1(hd[1] + 7)}" r="1.6" fill="var(--fx-gold)"/>`;
+    if (turn > -0.7) o += `<circle cx="${f1(hd[0] + earR)}" cy="${f1(hd[1] + 7)}" r="1.6" fill="var(--fx-gold)"/>`;
+  } else {
+    o += `<path d="M ${H(-15, -2)} C ${H(-16, -20)} ${H(16, -20)} ${H(15, -2)} C ${H(12, -11)} ${H(-12, -11)} ${H(-15, -2)} Z" fill="var(--fx-hair)"/>`;
+    o += `<path d="M ${H(-8, -13)} q 8 -4 16 0" stroke="var(--fx-hair-line)" stroke-width="1" fill="none"/>`;
+  }
+  // gezicht
+  [-6, 6].forEach(ex => {
+    const x = ex + tx, vis = Math.abs(x) < 14;
+    if (!vis) return;
+    o += `<ellipse cx="${f1(hd[0] + x)}" cy="${f1(hd[1] - 1)}" rx="1.7" ry="2.1" fill="var(--fx-face)"/>`;
+    o += `<path d="M ${H(x - 3.5, -6)} q 3.5 -2 7 0" stroke="var(--fx-hair-line)" stroke-width="1.8" stroke-linecap="round" fill="none"/>`;
+    o += `<circle cx="${f1(hd[0] + x + (ex < 0 ? -2 : 2))}" cy="${f1(hd[1] + 6)}" r="3.2" fill="var(--fx-blush)" fill-opacity=".3"/>`;
+    if (fig === 'man') o += `<circle cx="${f1(hd[0] + x)}" cy="${f1(hd[1] - 1)}" r="4.6" fill="#fff" fill-opacity=".15" stroke="var(--fx-face)" stroke-width="1.3"/>`;
+  });
+  if (fig === 'man' && Math.abs(turn) < 0.8) o += line([hd[0] - 1.4 + tx, hd[1] - 1.5], [hd[0] + 1.4 + tx, hd[1] - 1.5], 'var(--fx-face)', 1.2);
+  o += `<path d="M ${H(tx * 1.1, 1)} q ${f1(1.8 + turn * 2)} 3.5 0 5" stroke="var(--fx-face)" stroke-opacity=".35" stroke-width="1.1" fill="none" stroke-linecap="round"/>`;
+  o += `<path d="M ${H(-4 + tx, 10)} q 4 2.6 8 0" stroke="var(--fx-face)" stroke-opacity=".6" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+  return o;
+}
+
+/* ---------- Publieke functies ---------- */
+const STYLE = `.fx-svg{--fx-skin:#E9B998;--fx-hair:#C9CCCF;--fx-hair-line:#A9AEB2;--fx-shirt:#0E6A70;--fx-shirt-far:#5E9FA3;--fx-pants:#2E3E55;--fx-pants-far:#74839A;
+--fx-prop:#B9A58C;--fx-prop-dark:#8D7A62;--fx-wall:#DCE4E6;--fx-floor:#BCC9CC;--fx-mat:#7FA8A0;--fx-shoe:#3A3530;--fx-sole:#ECE6DA;--fx-sock:#C8C3BA;--fx-face:#3A2A22;
+--fx-blush:#E2917C;--fx-gold:#E9C46A;--fx-bottle:#7FB7D9;--fx-cap:#2F5D7C;--fx-accent:#E9A21F;display:block;width:100%;height:auto;background:var(--fx-wall);border-radius:12px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .fx-svg{--fx-shirt:#52B5B8;--fx-shirt-far:#2F7477;--fx-pants:#8FA3C4;--fx-pants-far:#52627C;--fx-prop:#8D7A62;--fx-prop-dark:#6B5B47;--fx-wall:#1F3236;--fx-floor:#3A5156;--fx-mat:#3F6B63}}
+:root[data-theme="dark"] .fx-svg{--fx-shirt:#52B5B8;--fx-shirt-far:#2F7477;--fx-pants:#8FA3C4;--fx-pants-far:#52627C;--fx-prop:#8D7A62;--fx-prop-dark:#6B5B47;--fx-wall:#1F3236;--fx-floor:#3A5156;--fx-mat:#3F6B63}
+.fx-cue{font-weight:700;color:var(--accent,#0E6A70);min-height:1.5em;text-align:center;margin:0}`;
+function ensureStyle() {
+  if (document.getElementById('fx-style')) return;
+  const s = document.createElement('style'); s.id = 'fx-style'; s.textContent = STYLE; document.head.appendChild(s);
+}
+function render(id, t, fig) {
+  const ex = E[id]; if (!ex) return null;
+  const pose = fullPose(ex, t);
+  const body = pose.v === 1 ? drawFront(pose, fig) : drawSide(pose, fig);
+  const pr = typeof ex.props === 'function' ? ex.props(t) : ex.props;
+  const ph = ((t / ex.dur) % 1 + 1) % 1;
+  let cue = ex.cues[0][1]; for (const [p, txt] of ex.cues) if (ph >= p) cue = txt;
+  const floor = `<rect x="-200" y="${GROUND + 2}" width="1000" height="200" fill="var(--fx-floor)"/>`;
+  const shadowX = (pose.hip[0]);
+  const shadow = `<ellipse cx="${f1(shadowX)}" cy="${GROUND + 3}" rx="48" ry="5" fill="#000" fill-opacity=".08"/>`;
+  return { svg: floor + pr + shadow + body, cue, vb: ex.vb };
+}
+function mount(el, id, opts = {}) {
+  ensureStyle();
+  const ex = E[id];
+  if (!ex) { el.innerHTML = ''; return { stop() {}, setPaused() {}, setFig() {} }; }
+  const name = opts.label || id;
+  el.innerHTML = `<svg class="fx-svg" viewBox="${ex.vb}" role="img" aria-label="Animatie: ${name}"><g></g></svg>${opts.cue === false ? '' : '<p class="fx-cue" aria-live="off"></p>'}`;
+  const g = el.querySelector('g'), cueEl = el.querySelector('.fx-cue');
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let fig = opts.fig || 'vrouw', paused = false, t = 0, last = performance.now(), raf = 0, speed = (opts.speed || 1) * (reduce ? 0.6 : 1);
+  const frame = now => {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!paused) t += dt * speed;
+    const r = render(id, t, fig);
+    g.innerHTML = r.svg;
+    if (cueEl && cueEl.textContent !== r.cue) cueEl.textContent = r.cue;
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return { stop() { cancelAnimationFrame(raf); }, setPaused(b) { paused = !!b; }, setFig(f) { fig = f; }, setSpeed(s) { speed = s * (reduce ? 0.6 : 1); } };
+}
+window.Figuur = { E, render, mount, ensureStyle, ids: () => Object.keys(E) };
+})();
+
+/*FIGUUR-END*/</script>
 <script>
 /* ---------- Oefeningen (uit het document "trainingsopbouw en oefeningen") ---------- */
 const EX = [
@@ -360,50 +997,28 @@ function catChips(steps) {
   const keys = [...new Set(steps.map(s => CATKEY[s.ex.c]))];
   return keys.map(k => `<span class="chip c-${k}">${CATNAME[k]}</span>`).join(' ');
 }
-// Per oefening: [video met een man, video met een vrouw]. Gekozen en gecontroleerd op 29-11-2026.
-const VIDEO = {
-  stoel:['8fg-WIZeauU','eutszbtbJM8'], squat:['dkzgOJdAo_Y','mFbxakkVC8E'], kuit:['c5aOeOyslF8','5uaUiDO_tJE'], zijbeen:['gJZC1NEeQVM','_pdP8wqUyqA'],
-  achterbeen:['cN37beUR2dg','HHMtRRb3Aks'], uitval:['xzwWfd4tFto','7r4VC2pBc7I'], step:['1hiWQ7pehjQ','wfhXnLILqdk'], brug:['OwAM3D_DA4E','x88YLPyUvMU'],
-  pushup:['Z57ODV9eGWc','PkFu8ee6IuY'], armheffen:['SqTLytmDy_8','XFOYJamX4vs'], curl:['K2Bj2bi8jd8','8I640AY2j-U'], roei:['cTaiH9I4jhg','SPC4cFO9SQI'],
-  druk:['2h90-LnaPzA','poD_-zaG9hk'], dip:['BKoFxY0Xyh4','rjdpMVtMehw'], schouderblad:['Ac_YCJ3zBTc','QN1oZVMMRjE'], knieheffen:['GXPCSeFYJPI','n3z6GVr6WL4'],
-  draaien:['esNSztn8OWQ','fBQ1nMmf3b0'], plank:['2aS-nhN7h98','QuLekEa1lIs'], kever:['o4GKiEoYClI','zAhEhk5gQUQ'], vogelhond:['Cj-Ak_XLPKs','sznVxQViN-Q'],
-  zijbuig:['l3FHK3n5Zho','CK3TZ0FofWQ'], marcheren:['XIhqeDe4TLE','9eR_LaS_MMg'], staptik:['qgLVrlNAjhg','x319EWlZvuo'], hielen:['fM9Dlej4Mug','oMW59TKZvaI'],
-  boksen:['XMjsZUxzVH4','72p9_mHKHuo'], jack:['1FkE7RdRpVQ','tAxsjfzsfWc'], knieelleboog:['ohT0H_jkWSM','z1fwSujYhX8'], schaats:[null,'zVe2WPPCHAQ'],
-  wandelen:['1ybTJCF9DoI','SPTWBCwAZEs'], trap:['x12okYib7HA','g503tzMcG74'], eenbeen:['QT5d4tTXW6U','u1v-dhexgW0'], koord:['e9LzRDgkt4k','vvisN6UqBXA'],
-  tandem:['gJdl-MNMxlY','ra7tzlPxnsQ'], verplaatsen:['xIqtYqa1_Os','EjwQjsTQpPc'], klok:['8pv5UnBH0iQ','2MOUTQSfXUw'], opstalopen:['dsTfqk9ZTiw',null],
-  schouderrol:['XbzY45Z5DE8','Os_VOKPUbFk'], nek:['r0c_5gZ2Z2k','PruXF-NE2zI'], armcirkel:['35h5gdlm46w','ndmSvkEdNQQ'], heup:['cn4hyOqZ-_s','OvJMG4_nMFc'],
-  hamstring:['1rscgJNW27g','P3rK-zhrUwg'], kuitrek:['AD3c4YX5cGg','mafo7o7OnFo'], bovenbeen:['oRbpnUnspjE',null], borst:['23HwJIiDVWM','EswbusODZ7o'],
-  katkoe:['t0-EqPkg1es','ab40Gphamag'], adem:['TcheSB8RwHs','kLGG4hr9F7k']
-};
-// Kiest de video volgens de voorkeur in het profiel; valt terug op de andere als er maar één is.
-function videoId(e) {
-  const v = VIDEO[e.id]; if (!v) return null;
-  const pref = (profile && profile.presenter === 'man') ? 0 : 1;
-  return v[pref] || v[1 - pref] || null;
-}
-// Ingesloten video's werken alleen op het eigen webadres; in de testomgeving tonen we een link.
-const EMBED = /github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
-let videoOn = store.get('video', true);
-function setVideo(e) {
-  const slot = $('#video-slot'); if (!slot || !player) return;
-  const id = videoId(e);
-  const key = e.id + ':' + id + ':' + videoOn;
-  if (player.videoId === key) return;
-  player.videoId = key;
-  const ytLink = id ? `https://www.youtube.com/watch?v=${id}` : videoLink(e);
-  if (EMBED && id && videoOn) {
-    const src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&rel=0&playsinline=1&modestbranding=1`;
-    slot.innerHTML = `<div class="video"><iframe src="${src}" title="Video: ${esc(e.n)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
-      <div class="row video-links"><a href="${ytLink}" target="_blank" rel="noopener">Video werkt niet? Open op YouTube</a><button class="btn-quiet" type="button" id="v-off">Video verbergen</button></div>`;
-    $('#v-off').onclick = () => { videoOn = false; store.set('video', false); setVideo(e); };
-  } else if (EMBED && id) {
-    slot.innerHTML = `<button class="btn-quiet" type="button" id="v-on">Video tonen</button>`;
-    $('#v-on').onclick = () => { videoOn = true; store.set('video', true); setVideo(e); };
+// Zelfgetekende animatie per oefening (figuur.js); man of vrouw volgens het profiel.
+let animOn = store.get('anim', true);
+const figKind = () => (profile && profile.presenter === 'man') ? 'man' : 'vrouw';
+const hasAnim = e => !!(window.Figuur && Figuur.E[e.id]);
+function stopAnim() { if (player && player.anim) { player.anim.stop(); player.anim = null; } }
+function setAnim(e) {
+  const slot = $('#anim-slot'); if (!slot || !player) return;
+  const key = e.id + ':' + figKind() + ':' + animOn;
+  if (player.animKey === key) return;
+  player.animKey = key;
+  stopAnim();
+  if (!hasAnim(e)) { slot.innerHTML = ''; return; }
+  if (animOn) {
+    slot.innerHTML = `<div class="anim" id="anim-box"></div><div class="row anim-links"><button class="btn-quiet" type="button" id="a-off">Animatie verbergen</button></div>`;
+    player.anim = Figuur.mount($('#anim-box'), e.id, { fig: figKind(), label: e.n });
+    player.anim.setPaused(player.paused);
+    $('#a-off').onclick = () => { animOn = false; store.set('anim', false); setAnim(e); drawPlayer(); };
   } else {
-    slot.innerHTML = `<a class="btn btn-quiet" href="${ytLink}" target="_blank" rel="noopener">Voorbeeldvideo bekijken (YouTube)</a>`;
+    slot.innerHTML = `<button class="btn-quiet" type="button" id="a-on">Animatie tonen</button>`;
+    $('#a-on').onclick = () => { animOn = true; store.set('anim', true); setAnim(e); drawPlayer(); };
   }
 }
-function videoLink(e) { return `https://www.youtube.com/results?search_query=${encodeURIComponent(e.n + ' oefening senioren')}`; }
 
 function renderHome() {
   stopPlayer();
@@ -475,7 +1090,7 @@ function renderProfile() {
       <fieldset><legend>Hoeveel push-ups tegen het aanrecht kun je achter elkaar?</legend>${radios('push', ['0 tot 5', '6 tot 15', 'Meer dan 15'], a.push)}</fieldset>
       <fieldset><legend>Kun je 10 keer achter elkaar zonder handen opstaan uit een stoel?</legend>${radios('chair', ['Nee', 'Met moeite', 'Makkelijk'], a.chair)}</fieldset>
       <fieldset><legend>Kun je 20 seconden op één been staan?</legend>${radios('leg', ['Nee', 'Met steun', 'Ja, zonder steun'], a.leg)}</fieldset>
-      <fieldset><legend>Wie wil je zien in de video's?</legend><div class="choices">${[['vrouw','Een vrouw'],['man','Een man']].map(([k, t]) => `<label><input type="radio" name="presenter" id="pres-${k}" value="${k}" ${(p.presenter || 'vrouw') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>Wie wil je zien in de animaties?</legend><div class="choices">${[['vrouw','Een vrouw'],['man','Een man']].map(([k, t]) => `<label><input type="radio" name="presenter" id="pres-${k}" value="${k}" ${(p.presenter || 'vrouw') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
       <fieldset><legend>Wat zijn je doelen? <span class="muted" style="font-weight:400">(kies er een of meer)</span></legend><div class="choices">${GOALS.map(([k, t]) => `<label><input type="checkbox" name="goals" id="goal-${k}" value="${k}" ${goalList().includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: extra conditieoefening. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
       <p class="note">Overleg eerst met je huisarts bij hart- of longklachten of na een operatie. Stop direct bij pijn op de borst, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
@@ -514,7 +1129,7 @@ function renderProfile() {
 /* ---------- Speler met timer ---------- */
 let player = null, wakeLock = null;
 function stopPlayer() {
-  if (player) { clearInterval(player.timer); player = null; }
+  if (player) { clearInterval(player.timer); stopAnim(); player = null; }
   try { speechSynthesis.cancel(); } catch (e) {}
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
@@ -575,8 +1190,8 @@ function drawPlayer() {
   const nextWork = ph.type === 'work' ? player.flat[ph.idx + 1] : null;
   const title = ph.type === 'prep' ? 'Maak je klaar' : ph.type === 'rest' ? 'Rust' : e.n;
   if (!$('#player-card')) {
-    view.innerHTML = `<div class="card player" id="player-card"><div id="ph-top" class="player-sec"></div><div id="video-slot" class="video-slot"></div><div id="ph-bottom" class="player-sec"></div></div>`;
-    player.videoId = null;
+    view.innerHTML = `<div class="card player" id="player-card"><div id="ph-top" class="player-sec"></div><div id="anim-slot" class="anim-slot"></div><div id="ph-bottom" class="player-sec"></div></div>`;
+    player.animKey = null;
   }
   $('#ph-top').innerHTML = `
       <div class="progress-line field"><div class="row" style="justify-content:space-between"><span class="part-label">${esc(ph.step.part)}</span><span class="muted">${Math.min(doneCount + (ph.type === 'work' ? 1 : 0), totalWork)} van ${totalWork}</span></div>
@@ -584,9 +1199,9 @@ function drawPlayer() {
       <p aria-live="polite"><span class="chip c-${k}">${CATNAME[k]}</span></p>
       <h1>${esc(title)}</h1>
       ${ph.type !== 'work' ? `<p class="muted" style="font-size:1.1rem">${ph.label ? esc(ph.label) + '<br>' : ''}Hierna: <b style="color:var(--ink)">${esc(e.n)}</b></p>` : ''}`;
-  setVideo(e);
+  setAnim(e);
   $('#ph-bottom').innerHTML = `
-      <div class="ring${ph.type !== 'work' ? ' rest' : ''}${EMBED && videoId(e) ? ' small' : ''}">
+      <div class="ring${ph.type !== 'work' ? ' rest' : ''}${animOn && hasAnim(e) ? ' small' : ''}">
         <svg viewBox="0 0 300 300" aria-hidden="true"><circle class="track" cx="150" cy="150" r="130"></circle><circle class="prog" id="prog" cx="150" cy="150" r="130" stroke-dasharray="${CIRC}" stroke-dashoffset="0"></circle></svg>
         <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
       </div>
@@ -612,6 +1227,7 @@ function togglePause() {
   if (!player) return;
   if (player.paused) { player.end = Date.now() + player.remaining; player.paused = false; say('Verder'); }
   else { player.remaining = player.end - Date.now(); player.paused = true; try { speechSynthesis.cancel(); } catch (e) {} }
+  if (player.anim) player.anim.setPaused(player.paused);
   $('#p-pause').textContent = player.paused ? 'Verder' : 'Pauze';
 }
 function askStop() {
@@ -622,7 +1238,7 @@ function askStop() {
 }
 
 function finishWorkout(complete) {
-  const p = player; clearInterval(p.timer);
+  const p = player; clearInterval(p.timer); stopAnim();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
   const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);

@@ -23,9 +23,14 @@ export function pose(p = {}, base = BASE) {
   const o = {};
   for (const k of ORDER) o[k] = (base[k] || [0, 0, 0]).slice();
   if (p.sym) for (const k in p.sym) { o['l' + k] = p.sym[k].slice(); o['r' + k] = mirror(p.sym[k]); }
-  for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'palmDown'].includes(k)) o[k] = p[k].slice();
+  for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'hands', 'palmDown'].includes(k)) o[k] = p[k].slice();
   if (p.palmDown) o.palmDown = p.palmDown;
-  if (p.feet) o.feet = Array.isArray(p.feet) ? p.feet.slice() : [...(p.feet.l ? [p.feet.l[0], p.feet.l[1], p.feet.l[2] || 0] : [NaN, NaN, NaN]), ...(p.feet.r ? [p.feet.r[0], p.feet.r[1], p.feet.r[2] || 0] : [NaN, NaN, NaN])];
+  // voeten: [dx, dz, dy, kanteling (+ = hiel omhoog), draai (+ = tenen naar links)] t.o.v. de ruststand
+  const F = v => v ? [v[0], v[1], v[2] || 0, v[3] || 0, v[4] || 0] : [NaN, NaN, NaN, NaN, NaN];
+  if (p.feet) o.feet = Array.isArray(p.feet) ? p.feet.slice() : [...F(p.feet.l), ...F(p.feet.r)];
+  // handen: [x, y, z] in m, t.o.v. de vloer tussen de voeten in rust; elleboog wijst naar pole (lichaamsassen, links; rechts gespiegeld)
+  const H = v => v ? [v[0], v[1], v[2]] : [NaN, NaN, NaN];
+  if (p.hands) { o.hands = [...H(p.hands.l), ...H(p.hands.r)]; o.elbow = (p.hands.pole || [0.4, -0.2, -1]).slice(); }
   // schouders gaan vanzelf mee omhoog als de arm boven schouderhoogte komt
   for (const [sd, sg] of [['l', 1], ['r', -1]]) {
     const abd = sg * o[sd + 'Arm'][2], c = o[sd + 'Clav'];
@@ -96,8 +101,9 @@ export function applyPose(rig, p, groundY = 0, floorTarget = true) {
   const wpos = root.getWorldPosition(new THREE.Vector3());
   wpos.addScaledVector(rig.ax[0], p.pos[0]).addScaledVector(rig.ax[1], p.pos[1]).addScaledVector(rig.ax[2], p.pos[2]);
   root.position.copy(root.parent.worldToLocal(wpos.clone())); root.updateMatrixWorld(true);
+  if (p.hands) { armIK(rig, 'l', p.hands.slice(0, 3), p.elbow); armIK(rig, 'r', p.hands.slice(3, 6), [-p.elbow[0], p.elbow[1], p.elbow[2]]); }
   if (p.palmDown) { palmDown(rig, 'l'); palmDown(rig, 'r'); }
-  if (p.feet) { legIK(rig, 'l', p.feet.slice(0, 3)); legIK(rig, 'r', p.feet.slice(3, 6)); }
+  if (p.feet) { legIK(rig, 'l', p.feet.slice(0, 5)); legIK(rig, 'r', p.feet.slice(5, 10)); }
   if (floorTarget) {
     let min = Infinity; const v = new THREE.Vector3();
     for (const [b, m] of rig.ground) { b.getWorldPosition(v); min = Math.min(min, v.y - m); }
@@ -120,19 +126,33 @@ function aimBone(b, from, to) {
   const w = q.multiply(b.getWorldQuaternion(new THREE.Quaternion()));
   b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); b.updateMatrixWorld(true);
 }
+// twee-botsketen (heup-knie-enkel of schouder-elleboog-pols) naar doel T; het middelste gewricht wijst naar pole
+function twoBone(b1, b2, b3, T, pole) {
+  const W = o => o.getWorldPosition(new THREE.Vector3());
+  const H = W(b1), K = W(b2), A = W(b3), a = H.distanceTo(K), b = K.distanceTo(A);
+  let d = H.distanceTo(T); const u = T.clone().sub(H).normalize(); d = Math.min(d, a + b - 1e-4);
+  const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), sinA = Math.sqrt(1 - cosA * cosA);
+  const fwd = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
+  const K2 = H.clone().addScaledVector(u, a * cosA).addScaledVector(fwd, a * sinA);
+  aimBone(b1, K.clone().sub(H), K2.clone().sub(H));
+  const K3 = W(b2), A3 = W(b3); aimBone(b2, A3.clone().sub(K3), T.clone().sub(K3));
+}
 function legIK(rig, sd, off) {
   if (Number.isNaN(off[0])) return;
   const th = rig.bones[sd + 'Thigh'], ca = rig.bones[sd + 'Calf'], ft = rig.bones[sd + 'Foot'];
-  const W = o => o.getWorldPosition(new THREE.Vector3());
   const T = rig.foot0[sd].clone().addScaledVector(rig.ax[0], off[0]).addScaledVector(rig.ax[2], off[1]).addScaledVector(rig.ax[1], off[2] || 0);
-  const H = W(th), K = W(ca), A = W(ft), a = H.distanceTo(K), b = K.distanceTo(A);
-  let d = H.distanceTo(T); const u = T.clone().sub(H).normalize(); d = Math.min(d, a + b - 1e-4);
-  const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), sinA = Math.sqrt(1 - cosA * cosA);
-  const fwd = rig.ax[2].clone().addScaledVector(u, -rig.ax[2].dot(u)).normalize();
-  const K2 = H.clone().addScaledVector(u, a * cosA).addScaledVector(fwd, a * sinA);
-  aimBone(th, K.clone().sub(H), K2.clone().sub(H));
-  const K3 = W(ca), A3 = W(ft); aimBone(ca, A3.clone().sub(K3), T.clone().sub(K3));
-  ft.quaternion.copy(ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rig.rest[sd + 'Foot'])); ft.updateMatrixWorld(true);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(rig.ax[1], (off[4] || 0) * D);
+  const pitchAx = rig.ax[0].clone().applyQuaternion(yaw), pitch = new THREE.Quaternion().setFromAxisAngle(pitchAx, (off[3] || 0) * D);
+  twoBone(th, ca, ft, T, rig.ax[2].clone().applyQuaternion(yaw));
+  const w = pitch.multiply(yaw).multiply(rig.rest[sd + 'Foot']);
+  ft.quaternion.copy(ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); ft.updateMatrixWorld(true);
+}
+function armIK(rig, sd, at, pole) {
+  if (Number.isNaN(at[0])) return;
+  const o = rig.foot0.l.clone().add(rig.foot0.r).multiplyScalar(0.5); o.y = 0;
+  const T = o.addScaledVector(rig.ax[0], at[0]).addScaledVector(rig.ax[1], at[1]).addScaledVector(rig.ax[2], at[2]);
+  const pv = rig.ax[0].clone().multiplyScalar(pole[0]).addScaledVector(rig.ax[1], pole[1]).addScaledVector(rig.ax[2], pole[2]);
+  twoBone(rig.bones[sd + 'Arm'], rig.bones[sd + 'Fore'], rig.bones[sd + 'Hand'], T, pv);
 }
 // def: { dur, keys: [[fase 0..1, pose]], ground?: hoogte (m) }
 export function makeClip(rig, def, name, fps = 30) {

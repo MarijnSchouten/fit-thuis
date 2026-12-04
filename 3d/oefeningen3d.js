@@ -63,9 +63,10 @@ const mk = (...objs) => P(Object.assign({}, ...objs));
 const sp = (x, y = 0, z = 0) => ({ spine: [x, y, z], spine1: [x, y, z], spine2: [x, y, z] });
 
 export const EX3D = {
-  kuit: { dur: 3.2, props: ['counter'], view: 'side', keys: rep(
-    mk(s(COUNTER)),
-    mk(s(COUNTER, { Foot: [38, 0, 0], Toe: [-38, 0, 0] }))) },
+  // armen ontspannen langs het lichaam, op de tenen en weer terug
+  kuit: { dur: 3.2, view: 'side', keys: rep(
+    mk(s({ Arm: [0, 0, 5], Fore: [-6, 0, 0] })),
+    mk(s({ Arm: [0, 0, 5], Fore: [-6, 0, 0], Foot: [38, 0, 0], Toe: [-38, 0, 0] }))) },
 
   zijbeen: { dur: 3.6, view: 'front', keys: rep(
     mk(s(HIPS)),

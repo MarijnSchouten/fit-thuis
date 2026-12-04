@@ -63,9 +63,10 @@ const mk = (...objs) => P(Object.assign({}, ...objs));
 const sp = (x, y = 0, z = 0) => ({ spine: [x, y, z], spine1: [x, y, z], spine2: [x, y, z] });
 
 export const EX3D = {
-  kuit: { dur: 3.2, props: ['counter'], view: 'side', keys: rep(
-    mk(s(COUNTER)),
-    mk(s(COUNTER, { Foot: [38, 0, 0], Toe: [-38, 0, 0] }))) },
+  // armen ontspannen langs het lichaam, op de tenen en weer terug
+  kuit: { dur: 3.2, view: 'side', keys: rep(
+    mk(s({ Arm: [0, 0, 5], Fore: [-6, 0, 0] })),
+    mk(s({ Arm: [0, 0, 5], Fore: [-6, 0, 0], Foot: [38, 0, 0], Toe: [-38, 0, 0] }))) },
 
   zijbeen: { dur: 3.6, view: 'front', keys: rep(
     mk(s(HIPS)),
@@ -210,13 +211,10 @@ export const EX3D = {
     mk(s({ Clav: [0, 0, 22] })),
     mk(s({ Clav: [0, 16, 6] }))) },
 
-  // armcirkels (zijaanzicht): de handen draaien een cirkel van ca. 35 cm voor de schouder: naar voren, omhoog, terug, omlaag
-  armcirkel: { smooth: true, dur: 2.6, view: 'side', keys: loop(...[...Array(16).keys()].map(i => {
-    const t = i * Math.PI / 8, L1 = 0.286, L2 = 0.271;
-    const f = 0.3 + 0.17 * Math.cos(t), u = -0.12 + 0.17 * Math.sin(t), d = Math.min(Math.hypot(f, u), L1 + L2 - 1e-3);
-    const flex = Math.PI - Math.acos((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2));
-    const a1 = Math.atan2(f, -u) - Math.atan2(L2 * Math.sin(flex), L1 + L2 * Math.cos(flex));
-    return mk(s({ Arm: [-a1 * 180 / Math.PI, 0, 10], Fore: [-flex * 180 / Math.PI, 0, 0], Hand: [0, 0, 0] }));
+  // armcirkels: armen gestrekt zijwaarts op schouderhoogte, kleine cirkels vanuit de schouders (naar voren, omhoog, terug, omlaag)
+  armcirkel: { smooth: true, dur: 2.4, view: 'quarter', keys: loop(...[...Array(16).keys()].map(i => {
+    const t = i * Math.PI / 8;
+    return mk(s({ Arm: [0, -14 * Math.cos(t), 86 + 14 * Math.sin(t)], Fore: [0, 0, 0], Hand: [0, 0, 0] }));
   })) },
 
   heup: { smooth: true, dur: 4.8, view: 'quarter', keys: loop(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => {

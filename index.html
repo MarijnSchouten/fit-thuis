@@ -1196,8 +1196,10 @@ function loadVoices() {
   try { const vs = speechSynthesis.getVoices(); nlVoice = vs.find(v => /^nl(-|_)NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null; } catch (e) {}
 }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+let sayLater = null;
 function say(t, interrupt = true) {
   if (!voiceOn || !('speechSynthesis' in window)) return;
+  if (interrupt && sayLater) { clearTimeout(sayLater); sayLater = null; }
   try { if (interrupt) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 0.95; u.onstart = () => musicDuck(true); u.onend = u.onerror = () => { if (!speechSynthesis.speaking) musicDuck(false); }; speechSynthesis.speak(u); } catch (e) {}
 }
 function beep(freq = 880, len = 0.15) {
@@ -1429,7 +1431,11 @@ function enterPhase(i) {
   const e = ph.step.ex, L = lvl(e.c);
   if (ph.type === 'prep') say(`Maak je klaar. We beginnen met ${e.n}.`);
   else if (ph.type === 'work') { beep(990, 0.25); say(`${e.n}. ${ph.dur} seconden.`); }
-  else say(`Rust. ${ph.label ? ph.label + ' ' : ''}Hierna: ${e.n}.`);
+  else {
+    // korte stilte tussen "Rust" en de aankondiging van de volgende oefening
+    say('Rust.');
+    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say(`${ph.label ? ph.label + ' ' : ''}Hierna: ${e.n}.`, false); }, 2000);
+  }
 }
 
 function tick() {

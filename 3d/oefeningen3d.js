@@ -96,9 +96,9 @@ export const EX3D = {
     mk(s({ Arm: [0, 0, 80], Fore: [0, 0, 95], Hand: [0, 0, 0], Clav: [0, 0, 6] })),
     mk(s({ Arm: [0, 0, 150], Fore: [0, 0, 12], Clav: [0, 0, 22] }))) },
 
-  // rechtop; handen draaien een ronde cirkel naast het lichaam (zijaanzicht, kijkend naar rechts: tegen de klok in):
-  // onder -> van je af naar voren -> omhoog -> naar je toe -> omlaag
-  roei: { smooth: true, dur: 3.6, view: 'side', bottles: true, keys: loop(...ring([[12, -45], [-25, -15], [-60, -10], [-80, -45], [-30, -130], [20, -100]], 24)
+  // rechtop; handen draaien een ronde cirkel naast het lichaam (zijaanzicht, kijkend naar rechts: met de klok mee):
+  // omgekeerde richting (Marijn 4-12): onder -> naar je toe -> omhoog -> van je af naar voren -> omlaag
+  roei: { smooth: true, dur: 3.6, view: 'side', bottles: true, keys: loop(...ring([[12, -45], [-25, -15], [-60, -10], [-80, -45], [-30, -130], [20, -100]], 24).reverse()
     .map(([a, f]) => mk(s({ Arm: [a, 0, 10], Fore: [f, 0, 0] })))) },
 
   // stoel op zithoogte; handen op de voorrand, voeten vast; armen strekken duwt het lichaam omhoog
@@ -241,5 +241,36 @@ export const EX3D = {
 
   katkoe: { dur: 5, props: ['mat'], view: 'side', keys: rep(
     mk(FOURS({ sym: { Thigh: [-104, 0, 3] }, root: [96, 0, 0], spine: [-9, 0, 0], spine1: [-9, 0, 0], spine2: [4, 0, 0], neck: [-40, 0, 0] })),
-    mk(FOURS({ sym: { Thigh: [-78, 0, 3] }, root: [70, 0, 0], spine: [9, 0, 0], spine1: [9, 0, 0], spine2: [-6, 0, 0], neck: [10, 0, 0], head: [10, 0, 0] })), 0.12) }
+    mk(FOURS({ sym: { Thigh: [-78, 0, 3] }, root: [70, 0, 0], spine: [9, 0, 0], spine1: [9, 0, 0], spine2: [-6, 0, 0], neck: [10, 0, 0], head: [10, 0, 0] })), 0.12) },
+
+  // ---- nieuwe oefeningen (dec 2026)
+  // bicepscurl: ellebogen blijven langs het lichaam, flessen naar de schouders
+  curl: { dur: 3.4, view: 'side', bottles: true, keys: rep(
+    mk(s({ Arm: [-4, 0, 6], Fore: [-8, 0, 0] }), stance()),
+    mk(s({ Arm: [-14, 0, 6], Fore: [-138, 0, 0], Hand: [-10, 0, 0] }), stance())) },
+
+  // armen gestrekt naar voren tot schouderhoogte
+  armheffen: { dur: 3.6, view: 'side', bottles: true, keys: rep(
+    mk(s({ Arm: [-4, 0, 6], Fore: [-6, 0, 0] }), stance()),
+    mk(s({ Arm: [-88, 0, 8], Fore: [-4, 0, 0], Clav: [0, 0, 4] }), stance())) },
+
+  // rug tegen de muur, voeten vast; zakken tot de knieën haaks staan, blijven zitten, weer omhoog
+  muurzit: { dur: 9, props: ['wall-back'], view: 'side', floor: false, keys: (() => {
+    const A = s({ Arm: [-6, 0, 8], Fore: [-12, 0, 0] }), F = { feet: { l: [0.02, 0.46], r: [-0.02, 0.46] } };
+    const up = mk(A, F, { pos: [0, -0.13, 0] }), sit = mk(A, F, { pos: [0, -0.40, 0] }), breathe = mk(A, F, { pos: [0, -0.40, 0], spine2: [-2, 0, 0] });
+    return [[0, up], [0.08, up], [0.25, sit], [0.45, breathe], [0.62, sit], [0.8, sit], [0.95, up], [1, up]];
+  })() },
+
+  // onderarmplank: ellebogen onder de schouders, lichaam in één lijn; rustig doorademen
+  plank: { dur: 4, props: ['mat'], view: 'side', keys: (() => {
+    const B = a => ({ root: [80, 0, 0], neck: [-25, 0, 0], palmDown: 1, spine2: [a, 0, 0], sym: { Arm: [-80, 0, 6], Fore: [-90, 0, 0], Foot: [40, 0, 0], Toe: [-60, 0, 0] } });
+    return [[0, mk(B(0))], [0.45, mk(B(-2))], [1, mk(B(0))]];
+  })() },
+
+  // push-up: handen iets breder dan de schouders blijven op hun plek, tenen ook; het lichaam draait om de tenen
+  pushup: { dur: 3, props: ['mat'], view: 'side', floor: false, keys: (() => {
+    const S = { neck: [-20, 0, 0], palmDown: 1, hands: { l: [0.35, 0.042, 0.525], r: [-0.35, 0.042, 0.525], pole: [0.6, 0, -1] },
+      sym: { Hand: [-70, 0, 0], Foot: [40, 0, 0], Toe: [-60, 0, 0] } };
+    return rep(mk(S, { root: [70, 0, 0], pos: [0, -0.5, 0] }), mk(S, { root: [84, 0, 0], pos: [0, -0.725, 0.062] }), 0.1);
+  })() }
 };

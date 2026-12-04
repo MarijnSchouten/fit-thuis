@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A70">
 <title>Fit Thuis</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -120,6 +121,10 @@ body.training { overflow: hidden; }
 .pl-anim .fx-svg { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; }
 .pl-anim .fx-cue { font-size: .95rem; min-height: 1.4em; }
 .anim-toggle { position: absolute; top: 6px; right: 6px; }
+.p3-host { position: relative; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; border-radius: 14px; overflow: hidden; background: #e9e4dc; }
+.p3-host canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.p3-park { position: fixed; left: -10000px; top: 0; width: 320px; height: 320px; }
+.p3-wait { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; color: #0E6A70; pointer-events: none; }
 .player.no-anim { grid-template-rows: auto auto minmax(0, 1fr); --ring: clamp(140px, 34vh, 300px); }
 .player.no-anim .pl-info { align-content: center; }
 .player.no-anim .pl-mid { flex-direction: column; }
@@ -1211,23 +1216,58 @@ function catChips(steps) {
   const keys = [...new Set(steps.map(s => CATKEY[s.ex.c]))];
   return keys.map(k => `<span class="chip c-${k}">${CATNAME[k]}</span>`).join(' ');
 }
-// Zelfgetekende animatie per oefening (figuur.js); man of vrouw volgens het profiel.
+// Animatie per oefening: realistische 3D-figuur (Three.js, Rocketbox-figuren, map 3d/) waar die er is,
+// anders de zelfgetekende figuur (figuur.js). Man of vrouw volgens het profiel.
 let animOn = store.get('anim', true);
 const figKind = () => (profile && profile.presenter === 'man') ? 'man' : 'vrouw';
 const animId = e => { const L = lvl(e.c); if (!window.Figuur) return e.id; for (let k = L; k >= 3; k--) if (Figuur.E[e.id + k]) return e.id + k; return e.id; };
-const hasAnim = e => !!(window.Figuur && Figuur.E[animId(e)]);
+const ANIM3D = new Set(['achterbeen', 'armcirkel', 'beenheffen', 'boksen', 'borst', 'bovenbeen', 'brug', 'dip', 'draaien', 'druk', 'eenbeen', 'hamstring', 'heup', 'hielen', 'jack', 'katkoe', 'kever', 'klok', 'knieelleboog', 'knieheffen', 'koord', 'kuit', 'kuitrek', 'marcheren', 'mountain', 'nek', 'roei', 'schouderblad', 'schouderrol', 'squat', 'step', 'stoel', 'tandem', 'uitval', 'verplaatsen', 'vogelhond', 'wandelen', 'zijbeen', 'zijbuig']);
+const P3 = { p: null, host: null, loading: null, failed: false };
+function webglOk() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
+const use3D = e => !P3.failed && ANIM3D.has(e.id) && store.get('anim3d', true) && webglOk();
+const hasAnim = e => use3D(e) || !!(window.Figuur && Figuur.E[animId(e)]);
+function load3D() {
+  if (!P3.loading) P3.loading = (async () => {
+    const m = await import('./3d/viewer3d.js');
+    P3.host = document.createElement('div'); P3.host.className = 'p3-host p3-park'; document.body.appendChild(P3.host);
+    P3.p = await m.createPlayer(P3.host, {}); P3.p.sleep(true);
+    return P3.p;
+  })().catch(err => { console.warn('3D niet beschikbaar', err); P3.failed = true; return null; });
+  return P3.loading;
+}
+function park3D() { if (P3.p) { P3.p.sleep(true); P3.p.pause(true); } if (P3.host) { P3.host.classList.add('p3-park'); document.body.appendChild(P3.host); } }
+const animSpeed = e => lvl(e.c) >= 4 && CATKEY[e.c] === 'conditie' ? (lvl(e.c) === 5 ? 1.35 : 1.2) : 1;
 function stopAnim() { if (player && player.anim) { player.anim.stop(); player.anim = null; } }
+function mountSvg(e) {
+  if (!(window.Figuur && Figuur.E[animId(e)])) { $('#anim-box').innerHTML = ''; return; }
+  player.anim = Figuur.mount($('#anim-box'), animId(e), { fig: figKind(), label: e.n, speed: animSpeed(e) });
+  player.anim.setPaused(player.paused);
+}
+async function mount3D(e, key) {
+  const box = $('#anim-box');
+  box.insertAdjacentHTML('beforeend', '<div class="p3-wait">Figuur laden…</div>');
+  const p = await load3D();
+  if (!player || player.animKey !== key) return;
+  const wait = box.querySelector('.p3-wait');
+  if (!p || !p.has(e.id)) { if (wait) wait.remove(); mountSvg(e); return; }
+  P3.host.classList.remove('p3-park'); box.prepend(P3.host); p.sleep(false);
+  p.setSpeed(animSpeed(e)); p.pause(true);
+  const anim = { stop() { park3D(); }, setPaused(b) { p.pause(!!b); }, setFig() {}, setSpeed(v) { p.setSpeed(v); } };
+  player.anim = anim;
+  try { await p.show(e.id, figKind()); } catch (err) { console.warn(err); }
+  if (wait) wait.remove();
+  if (player && player.anim === anim) p.pause(!!player.paused);
+}
 function setAnim(e) {
   const slot = $('#anim-slot'); if (!slot || !player) return;
-  const key = animId(e) + ':' + figKind() + ':' + animOn;
+  const key = e.id + ':' + figKind() + ':' + animOn;
   if (player.animKey === key) return;
   player.animKey = key;
   stopAnim();
   if (!hasAnim(e)) { slot.innerHTML = ''; return; }
   if (animOn) {
-    slot.innerHTML = `<div class="anim" id="anim-box"></div><button class="mini anim-toggle" type="button" id="a-off">Verbergen</button>`;
-    player.anim = Figuur.mount($('#anim-box'), animId(e), { fig: figKind(), label: e.n, speed: lvl(e.c) >= 4 && CATKEY[e.c] === 'conditie' ? (lvl(e.c) === 5 ? 1.35 : 1.2) : 1 });
-    player.anim.setPaused(player.paused);
+    slot.innerHTML = `<div class="anim" id="anim-box" aria-label="Animatie: ${e.n}"></div><button class="mini anim-toggle" type="button" id="a-off">Verbergen</button>`;
+    if (use3D(e)) mount3D(e, key); else mountSvg(e);
     $('#a-off').onclick = () => { animOn = false; store.set('anim', false); setAnim(e); drawPlayer(); };
   } else {
     slot.innerHTML = `<button class="mini" type="button" id="a-on">Animatie tonen</button>`;

@@ -24,7 +24,7 @@ export function pose(p = {}, base = BASE) {
   for (const k of ORDER) o[k] = (base[k] || [0, 0, 0]).slice();
   if (p.sym) for (const k in p.sym) { o['l' + k] = p.sym[k].slice(); o['r' + k] = mirror(p.sym[k]); }
   for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'hands', 'palmDown'].includes(k)) o[k] = p[k].slice();
-  if (p.palmDown) o.palmDown = p.palmDown;
+  o.palmDown = p.palmDown || 0; // 0..1: mate waarin de hand plat ligt (vloeiend overgaan)
   // voeten: [dx, dz, dy, kanteling (+ = hiel omhoog), draai (+ = tenen naar links)] t.o.v. de ruststand
   const F = v => v ? [v[0], v[1], v[2] || 0, v[3] || 0, v[4] || 0] : [NaN, NaN, NaN, NaN, NaN];
   if (p.feet) o.feet = Array.isArray(p.feet) ? p.feet.slice() : [...F(p.feet.l), ...F(p.feet.r)];
@@ -102,7 +102,7 @@ export function applyPose(rig, p, groundY = 0, floorTarget = true) {
   wpos.addScaledVector(rig.ax[0], p.pos[0]).addScaledVector(rig.ax[1], p.pos[1]).addScaledVector(rig.ax[2], p.pos[2]);
   root.position.copy(root.parent.worldToLocal(wpos.clone())); root.updateMatrixWorld(true);
   if (p.hands) { armIK(rig, 'l', p.hands.slice(0, 3), p.elbow); armIK(rig, 'r', p.hands.slice(3, 6), [-p.elbow[0], p.elbow[1], p.elbow[2]]); }
-  if (p.palmDown) { palmDown(rig, 'l'); palmDown(rig, 'r'); }
+  if (p.palmDown > 0.001) { palmDown(rig, 'l', p.palmDown); palmDown(rig, 'r', p.palmDown); }
   if (p.feet) { legIK(rig, 'l', p.feet.slice(0, 5)); legIK(rig, 'r', p.feet.slice(5, 10)); }
   if (floorTarget) {
     let min = Infinity; const v = new THREE.Vector3();
@@ -113,10 +113,11 @@ export function applyPose(rig, p, groundY = 0, floorTarget = true) {
 }
 // hand plat neerleggen: handpalm omlaag, vingers naar voren (bv. steunen op een stoel)
 const PALM = { l: new THREE.Matrix4().set(0, 0, -1, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1), r: new THREE.Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1) };
-function palmDown(rig, sd) {
+function palmDown(rig, sd, amt = 1) {
   const h = rig.bones[sd + 'Hand'], mq = rig.model.getWorldQuaternion(new THREE.Quaternion());
   const R = new THREE.Quaternion().setFromRotationMatrix(PALM[sd]);
   const w = mq.clone().multiply(R).multiply(mq.clone().invert()).multiply(rig.rest[sd + 'Hand']);
+  if (amt < 1) w.copy(h.getWorldQuaternion(new THREE.Quaternion()).slerp(w, amt));
   h.quaternion.copy(h.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); h.updateMatrixWorld(true);
 }
 // voet op een vaste plek zetten: [dx, dz] in lichaamsassen (m) t.o.v. de ruststand van de voet; voet blijft plat

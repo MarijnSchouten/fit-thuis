@@ -97,6 +97,8 @@ function makeProps(kind, P) {
     g.add(box(1.7, 0.04, 0.64, MAT.top, 0, top - 0.02, z0 + 0.3));
   } else if (kind === 'wall') {
     g.add(box(2.4, 2.6, 0.08, MAT.wall, 0, 1.3, handZ + 0.06));
+  } else if (kind === 'wall-back') {
+    g.add(box(2.4, 2.6, 0.08, MAT.wall, 0, 1.3, P.root.z - 0.2));
   } else if (kind === 'chair-seat') {
     const c = chair(P.root.y - 0.13); c.position.set(0, 0, P.root.z - 0.08); g.add(c);
   } else if (kind === 'chair-behind') {
@@ -104,6 +106,17 @@ function makeProps(kind, P) {
   } else if (kind === 'chairback-r') {
     const c = chair(0.46); c.rotation.y = Math.PI; c.position.set(P.rHand.x, 0, P.rHand.z + 0.2);
     c.scale.y = (P.rHand.y - 0.02) / 0.92; g.add(c);
+  } else if (kind === 'stairs') {
+    // drie treden (17 cm hoog, 28 cm diep) naar een bordes, met een leuning links (gezien naar boven)
+    for (let k = 1; k <= 3; k++) { const z0 = 0.3 + 0.28 * (k - 1), z1 = 1.8; g.add(box(0.9, 0.17, z1 - z0, MAT.wood, 0, 0.17 * k - 0.085, (z0 + z1) / 2)); }
+    for (let k = 1; k <= 2; k++) { const b = box(0.9, 0.17 * k, 0.02, MAT.woodDark, 0, 0.085 * k, 0.3 + 0.28 * (k - 1) + 0.01); g.add(b); }
+    const RX = 0.55, pts = [[0.02, 0.9], [0.86, 1.41], [1.75, 1.41]];
+    for (let i = 0; i < 2; i++) {
+      const [za, ya] = pts[i], [zb, yb] = pts[i + 1], len = Math.hypot(zb - za, yb - ya);
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 12), MAT.woodDark);
+      r.position.set(RX, (ya + yb) / 2, (za + zb) / 2); r.rotation.x = Math.atan2(zb - za, yb - ya); r.castShadow = true; g.add(r);
+    }
+    for (const [z, top, base] of [[0.02, 0.9, 0], [0.86, 1.41, 0.51], [1.75, 1.41, 0.51]]) g.add(box(0.035, top - base, 0.035, MAT.woodDark, RX, (top + base) / 2, z));
   } else if (kind === 'step') {
     g.add(box(0.9, 0.18, 0.42, MAT.wood, 0, 0.09, 0.42));
   } else if (kind === 'mat') {
@@ -268,7 +281,8 @@ export async function createPlayer(el, opts = {}) {
   const VIEWS = { side: [0.15, 1.05, 3.9], front: [3.9, 1.05, 0.15], quarter: [2.7, 1.25, 2.9] };
   let cur = null, curId = null, kind = opts.figure || 'man', speed = 1, paused = false, view = null, target = new V(0, 0.8, 0);
   function placeCamera(v) {
-    const p = VIEWS[v] || VIEWS.side; camera.position.set(p[0] + target.x, p[1], p[2] + target.z); controls.target.copy(target); controls.update();
+    const p = VIEWS[v] || VIEWS.side, z = (curId && info(curId).zoom) || 1;
+    camera.position.set(p[0] * z + target.x, 0.8 + (p[1] - 0.8) * z, p[2] * z + target.z); controls.target.copy(target); controls.update();
   }
   async function show(id, k = kind) {
     const f = await figure(k), clip = await clipFor(f, id);

@@ -1223,7 +1223,7 @@ function catChips(steps) {
 let animOn = store.get('anim', true);
 const figKind = () => (profile && profile.presenter === 'man') ? 'man' : 'vrouw';
 const animId = e => { const L = lvl(e.c); if (!window.Figuur) return e.id; for (let k = L; k >= 3; k--) if (Figuur.E[e.id + k]) return e.id + k; return e.id; };
-const ANIM3D = new Set(['achterbeen', 'armcirkel', 'beenheffen', 'boksen', 'borst', 'bovenbeen', 'brug', 'dip', 'draaien', 'druk', 'eenbeen', 'hamstring', 'heup', 'hielen', 'jack', 'katkoe', 'kever', 'klok', 'knieelleboog', 'knieheffen', 'koord', 'kuit', 'kuitrek', 'marcheren', 'mountain', 'nek', 'roei', 'schouderblad', 'schouderrol', 'squat', 'step', 'stoel', 'tandem', 'uitval', 'verplaatsen', 'vogelhond', 'wandelen', 'zijbeen', 'zijbuig']);
+const ANIM3D = new Set(['achterbeen', 'armcirkel', 'beenheffen', 'boksen', 'borst', 'bovenbeen', 'brug', 'dip', 'draaien', 'druk', 'eenbeen', 'hamstring', 'heup', 'hielen', 'jack', 'katkoe', 'kever', 'klok', 'knieelleboog', 'knieheffen', 'koord', 'kuit', 'kuitrek', 'marcheren', 'mountain', 'nek', 'roei', 'schouderblad', 'schouderrol', 'squat', 'step', 'stoel', 'tandem', 'uitval', 'verplaatsen', 'vogelhond', 'wandelen', 'zijbeen', 'zijbuig', 'adem', 'armheffen', 'burpee', 'curl', 'muurzit', 'opstalopen', 'plank', 'pushup', 'schaats', 'staptik', 'trap']);
 const P3 = { p: null, host: null, loading: null, failed: false };
 function webglOk() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
 const use3D = e => !P3.failed && ANIM3D.has(e.id) && store.get('anim3d', true) && webglOk();

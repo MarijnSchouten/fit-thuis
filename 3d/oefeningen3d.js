@@ -62,6 +62,67 @@ const R = o => { const r = {}; for (const k in o) r['r' + k] = mir(o[k]); return
 const mk = (...objs) => P(Object.assign({}, ...objs));
 const sp = (x, y = 0, z = 0) => ({ spine: [x, y, z], spine1: [x, y, z], spine2: [x, y, z] });
 
+// spiegel een pose-specificatie links <-> rechts (voor zijwaartse oefeningen)
+const flip = o => {
+  const r = {};
+  for (const k in o) {
+    const v = o[k];
+    if (k === 'pos') r.pos = [-v[0], v[1], v[2]];
+    else if (k === 'feet' || k === 'hands') {
+      const f = x => x && [-x[0], ...x.slice(1)], q = {}; if (v.l) q.r = f(v.l); if (v.r) q.l = f(v.r); if (v.pole) q.pole = v.pole; r[k] = q;
+      if (k === 'feet') { for (const sd of ['l', 'r']) if (q[sd] && q[sd][4]) q[sd][4] = -q[sd][4]; }
+    } else if (k === 'sym' || k === 'palmDown' || k === 'g') r[k] = v;
+    else if (/^[lr][A-Z]/.test(k)) r[(k[0] === 'l' ? 'r' : 'l') + k.slice(1)] = mir(v);
+    else r[k] = mir(v);
+  }
+  return r;
+};
+
+// ---- lopen met voeten op vaste plekken (ook trap op en af, omdraaien)
+// voet = { x, z, y, yaw } in m/graden in modelruimte (x = links, z = voor, y = hoogte boven de vloer); 0-stand: voeten op x = ±F0X
+const F0X = 0.117, F0Z = -0.015, R0Y = 0.895;
+const rad = d => d * Math.PI / 180;
+const fwdOf = yaw => [Math.sin(rad(yaw)), Math.cos(rad(yaw))], latOf = yaw => [Math.cos(rad(yaw)), -Math.sin(rad(yaw))];
+// houding uit de stand van beide voeten; o: { lift: {l,r}, pitch: {l,r}, lean, low, rail: { x, y(z), side, w } }
+function walkPose(F, o = {}) {
+  const yaw = (F.l.yaw + F.r.yaw) / 2, [fx, fz] = fwdOf(yaw), [lx, lz] = latOf(yaw);
+  const px = (F.l.x + F.r.x) / 2, pz = (F.l.z + F.r.z) / 2 - 0.02 * fz, ground = (F.l.y + F.r.y) / 2;
+  const foot = sd => { const f = F[sd], lift = (o.lift || {})[sd] || 0; return [f.x - (sd === 'l' ? F0X : -F0X), f.z - F0Z, f.y + lift, (o.pitch || {})[sd] || 0, f.yaw]; };
+  // armzwaai: tegengesteld aan het been dat voor staat
+  const lead = ((F.l.x - F.r.x) * fx + (F.l.z - F.r.z) * fz);
+  const hand = (sd, sg) => {
+    const sw = -sg * lead * 0.35, side = sg * 0.25;
+    let t = [px + side * lx + (0.04 + sw) * fx, R0Y + ground - 0.03 - (o.low || 0) - 0.02, pz + side * lz + (0.04 + sw) * fz];
+    const r = o.rail;
+    if (r && r.side === sd && r.w > 0) {
+      const hz = pz + 0.18 * fz, rt = [r.x, r.y(hz) + 0.02, hz];
+      t = t.map((v, i) => v + (rt[i] - v) * r.w);
+    }
+    // naar de hand-IK-ruimte: t.o.v. de vloer tussen de voeten in rust
+    return [t[0], t[1], t[2] - F0Z];
+  };
+  // bekken zakt zoveel als de paslengte vraagt (benen bijna gestrekt)
+  const half = Math.hypot(F.l.x - F.r.x, F.l.z - F.r.z) / 2, Lg = 0.78, drop = 0.012 + Lg - Math.sqrt(Lg * Lg - Math.min(0.3, Math.max(0, half - 0.1)) ** 2) + Math.abs(F.l.y - F.r.y) * 0.25;
+  return mk({ root: [o.lean || 3, yaw, 0], neck: [-(o.lean || 3) * 0.6, 0, 0], pos: [px, ground - drop - (o.low || 0), pz],
+    feet: { l: foot('l'), r: foot('r') }, hands: { l: hand('l', 1), r: hand('r', -1), pole: [0.3, 0, -1] } });
+}
+// een reeks passen: ops = [{ step: 'l'|'r', to: {x,z,y,yaw}, t }, { wait: t }]; geeft [tijd, pose]-paren in seconden
+function walkSeq(F0, ops, o = {}) {
+  let F = { l: { ...F0.l }, r: { ...F0.r } }, t = 0; const out = [[0, walkPose(F, o.at ? o.at(F) : o)]];
+  const opt = FF => (o.at ? o.at(FF) : o);
+  for (const op of ops) {
+    if (op.wait) { t += op.wait; out.push([t, walkPose(F, opt(F))]); continue; }
+    const sd = op.step, a = F[sd], b = { ...a, ...op.to }, up = Math.max(0, b.y - a.y), dur = op.t || 0.6;
+    const at = u => ({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, y: a.y + (b.y - a.y) * u, yaw: a.yaw + (b.yaw - a.yaw) * u });
+    for (const [u, lift, pitch] of [[0.15, 0.03, 18], [0.4, 0.09 + up * 0.6, 10], [0.7, 0.07 + up * 0.3, -4], [1, 0, 0]]) {
+      const G = { ...F, [sd]: at(u) };
+      out.push([t + dur * u, walkPose(G, { ...opt(G), lift: { [sd]: lift }, pitch: { [sd]: pitch } })]);
+    }
+    F = { ...F, [sd]: b }; t += dur;
+  }
+  return { keys: out, F, t };
+}
+
 export const EX3D = {
   // armen ontspannen langs het lichaam, op de tenen en weer terug
   kuit: { dur: 3.2, view: 'side', keys: rep(
@@ -247,7 +308,7 @@ export const EX3D = {
   // bicepscurl: ellebogen blijven langs het lichaam, flessen naar de schouders
   curl: { dur: 3.4, view: 'side', bottles: true, keys: rep(
     mk(s({ Arm: [-4, 0, 6], Fore: [-8, 0, 0] }), stance()),
-    mk(s({ Arm: [-14, 0, 6], Fore: [-138, 0, 0], Hand: [-10, 0, 0] }), stance())) },
+    mk(s({ Arm: [-10, 0, 6], Fore: [-125, 0, 0], Hand: [-10, 0, 0] }), stance())) },
 
   // armen gestrekt naar voren tot schouderhoogte
   armheffen: { dur: 3.6, view: 'side', bottles: true, keys: rep(
@@ -272,5 +333,96 @@ export const EX3D = {
     const S = { neck: [-20, 0, 0], palmDown: 1, hands: { l: [0.35, 0.042, 0.525], r: [-0.35, 0.042, 0.525], pole: [0.6, 0, -1] },
       sym: { Hand: [-70, 0, 0], Foot: [40, 0, 0], Toe: [-60, 0, 0] } };
     return rep(mk(S, { root: [70, 0, 0], pos: [0, -0.5, 0] }), mk(S, { root: [84, 0, 0], pos: [0, -0.725, 0.062] }), 0.1);
+  })() },
+
+  // burpee: hurken met handen op de grond, terugspringen naar een plank, terug naar hurken, opspringen met armen omhoog.
+  // handen en voeten worden op hun plek gezet (IK), dus ze glijden niet
+  burpee: { dur: 5.2, props: ['mat'], view: 'side', floor: false, keys: (() => {
+    const pole = [0.6, 0, -1], HD = { l: [0.25, 0.042, 0.4], r: [-0.25, 0.042, 0.4], pole };
+    const stand = mk({ pos: [0, -0.02, 0], feet: { l: [0, 0], r: [0, 0] }, hands: { l: [0.29, 0.87, 0.05], r: [-0.29, 0.87, 0.05], pole } });
+    const squat = mk({ root: [58, 0, 0], neck: [-34, 0, 0], head: [-10, 0, 0], pos: [0, -0.6, -0.12], palmDown: 1, hands: HD, feet: { l: [0, 0], r: [0, 0] } }, s({ Toe: [0, 0, 0] }));
+    const hop = mk({ root: [72, 0, 0], neck: [-24, 0, 0], pos: [0, -0.46, -0.13], palmDown: 1, hands: HD, feet: { l: [-0.01, -0.8, 0.2, 95], r: [0.01, -0.8, 0.2, 95] } }, s({ Toe: [-30, 0, 0] }));
+    const plank = mk({ root: [70, 0, 0], neck: [-20, 0, 0], pos: [0, -0.5, -0.125], palmDown: 1, hands: HD, feet: { l: [-0.02, -0.86, 0.03, 110], r: [0.02, -0.86, 0.03, 110] } }, s({ Toe: [-60, 0, 0] }));
+    const jump = mk({ pos: [0, 0.07, 0], feet: { l: [0, 0, 0.09, 12], r: [0, 0, 0.09, 12] }, hands: { l: [0.2, 1.96, 0.1], r: [-0.2, 1.96, 0.1], pole } });
+    const tuck = mk({ root: [80, 0, 0], neck: [-24, 0, 0], pos: [0, -0.37, -0.16], palmDown: 1, hands: HD, feet: { l: [-0.01, -0.3, 0.16, 50], r: [0.01, -0.3, 0.16, 50] } }, s({ Toe: [-15, 0, 0] }));
+    return [[0, stand], [0.06, stand], [0.2, squat], [0.25, tuck], [0.3, hop], [0.37, plank], [0.5, plank], [0.57, hop], [0.62, tuck], [0.68, squat], [0.84, jump], [0.92, stand], [1, stand]];
+  })() },
+
+  // schaatssprong: zijwaarts afzetten en op één been landen, het andere been kruist erachter; licht voorovergebogen, armen zwaaien mee
+  schaats: { dur: 2.6, view: 'quarter', floor: false, keys: (() => {
+    const W = 0.36;
+    // op het linkerbeen geland, rechtervoet achter-links, armen zwaaien naar links
+    const landL = { root: [26, 0, 6], spine: [6, -6, 0], neck: [-22, 0, -4], head: [-6, 0, 0], pos: [W, -0.16, 0],
+      feet: { l: [W - 0.02, 0, 0], r: [W + HW + 0.02, -0.34, 0.12, 40] },
+      rArm: [-55, 20, -15], rFore: [-30, 0, 0], lArm: [30, 0, 30], lFore: [-20, 0, 0] };
+    const air = { root: [22, 0, 0], spine: [6, 0, 0], neck: [-18, 0, 0], head: [-4, 0, 0], pos: [0, -0.04, 0],
+      feet: { l: [0.02, -0.04, 0.1, 15], r: [-0.02, -0.04, 0.1, 15] }, sym: { Arm: [-10, 0, 25], Fore: [-30, 0, 0] } };
+    const push = { ...landL, pos: [W - 0.04, -0.12, 0], root: [24, 0, 4] };
+    const landR = flip(landL), pushR = flip(push);
+    return [[0, mk(landL)], [0.14, mk(landL)], [0.2, mk(push)], [0.25, mk(air)], [0.32, mk(landR)], [0.36, mk({ ...landR, pos: [-W, -0.2, 0] })], [0.42, mk(landR)],
+      [0.64, mk(landR)], [0.7, mk(pushR)], [0.75, mk(air)], [0.82, mk(landL)], [0.86, mk({ ...landL, pos: [W, -0.2, 0] })], [0.92, mk(landL)], [1, mk(landL)]];
+  })() },
+
+  // stap-tik opzij: linkervoet stapt opzij, rechtervoet tikt bij; daarna terug naar rechts
+  staptik: { smooth: true, dur: 3.2, view: 'front', floor: false, keys: (() => {
+    const X = 0.4, c = 0.075;
+    const lf = (x, dy = 0) => [x + c - HW, 0, dy], rf = (x, dy = 0) => [x - c + HW, 0, dy];
+    const at = (px, l, r, sw) => mk({ pos: [px, -0.05 - 0.015 * Math.abs(Math.sin(sw * Math.PI)), 0], root: [0, 0, 0],
+      feet: { l, r }, sym: { Arm: [-12, 0, 10], Fore: [-70, 0, 0] }, lArm: [-12 - 18 * sw, 0, 10], rArm: [-12 + 18 * sw, 0, -10] });
+    // links opzij
+    const keys = [[0, at(0, lf(0), rf(0), 0)],
+      [0.08, at(0.03, lf(0.13, 0.06), rf(0), 0.4)], [0.17, at(0.16, lf(X, 0.02), rf(0), 0.8)], [0.22, at(0.28, lf(X), rf(0), 1)],
+      [0.3, at(X - 0.04, lf(X), rf(X / 2, 0.07), 0.6)], [0.38, at(X, lf(X), rf(X - 0.02, 0.01), 0.1)], [0.46, at(X, lf(X), rf(X - 0.02, 0.04), 0)],
+      // rechts terug
+      [0.54, at(X - 0.03, lf(X), rf(X - 0.13, 0.06), -0.4)], [0.63, at(X - 0.16, lf(X), rf(0, 0.02), -0.8)], [0.68, at(X - 0.28, lf(X), rf(0), -1)],
+      [0.76, at(0.04, lf(X / 2, 0.07), rf(0), -0.6)], [0.84, at(0, lf(0.02, 0.01), rf(0), -0.1)], [0.92, at(0, lf(0.02, 0.04), rf(0), 0)], [1, at(0, lf(0), rf(0), 0)]];
+    return keys;
+  })() },
+
+  // opstaan en lopen: opstaan uit de stoel, een paar meter lopen, omdraaien, teruglopen, omdraaien en weer gaan zitten
+  opstalopen: { smooth: true, zoom: 1.6, props: ['chair-seat'], view: 'side', floor: false, ...(() => {
+    const W = 0.12, FZ = 0.385, ft = (x, z, yaw = 0) => ({ x, z, y: 0, yaw });
+    const seatFeet = { l: [0.139 - F0X, FZ - F0Z], r: [-0.139 + F0X, FZ - F0Z] };
+    const thighs = (dz = 0) => ({ l: [0.16, 0.6, 0.25 + dz], r: [-0.16, 0.6, 0.25 + dz], pole: [0.6, 0, -1] });
+    const sit = mk({ pos: [0, -0.385, 0], feet: seatFeet, hands: thighs(), sym: { Arm: [-30, 0, 10] } });
+    const lean = mk({ root: [34, 0, 0], neck: [-24, 0, 0], pos: [0, -0.37, 0.06], feet: seatFeet, hands: thighs(0.1) });
+    const rise = mk({ root: [26, 0, 0], neck: [-18, 0, 0], pos: [0, -0.2, 0.22], feet: seatFeet, hands: { l: [0.2, 0.7, 0.42], r: [-0.2, 0.7, 0.42], pole: [0.6, 0, -1] } });
+    const F0 = { l: ft(0.139, FZ), r: ft(-0.139, FZ) };
+    const w = walkSeq(F0, [{ wait: 0.3 },
+      { step: 'l', to: ft(W, 0.95) }, { step: 'r', to: ft(-W, 1.5) }, { step: 'l', to: ft(W, 2.05) }, { step: 'r', to: ft(-W, 2.3), t: 0.5 },
+      { step: 'l', to: ft(0.04, 2.12, 90), t: 0.55 }, { step: 'r', to: ft(W, 2.26, 180), t: 0.55 }, { step: 'l', to: ft(-W, 2.26, 180), t: 0.5 },
+      { step: 'r', to: ft(W, 1.7, 180) }, { step: 'l', to: ft(-W, 1.15, 180) }, { step: 'r', to: ft(W, 0.62, 180) }, { step: 'l', to: ft(-W, 0.45, 180), t: 0.5 },
+      { step: 'r', to: ft(0.04, 0.5, 90), t: 0.55 }, { step: 'l', to: ft(0.139, FZ, 0), t: 0.55 }, { step: 'r', to: ft(-0.139, FZ, 0), t: 0.5 }, { wait: 0.3 }]);
+    const T0 = 2.2, T = T0 + w.t + 2.4;
+    const keys = [[0, sit], [0.5, sit], [1.2, lean], [1.7, rise], ...w.keys.map(([t, p]) => [T0 + t, p]), [T0 + w.t + 0.7, rise], [T0 + w.t + 1.4, lean], [T0 + w.t + 2.0, sit], [T, sit]];
+    return { dur: T, keys: keys.map(([t, p]) => [t / T, p]) };
+  })() },
+
+  // traplopen: drie treden op met de hand aan de leuning, omdraaien op het bordes, weer naar beneden en onderaan omdraaien
+  trap: { smooth: true, zoom: 1.3, props: ['stairs'], view: 'side', floor: false, ...(() => {
+    const W = 0.1, ft = (x, z, y = 0, yaw = 0) => ({ x, z, y, yaw }), RX = 0.55;
+    const railY = z => 0.9 + Math.min(0.51, Math.max(0, (z - 0.02) * 0.607));
+    const ramp = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+    const at = F => {
+      const pz = (F.l.z + F.r.z) / 2, yaw = (F.l.yaw + F.r.yaw) / 2, up = yaw < 90, h = (F.l.y + F.r.y) / 2;
+      const w = up ? ramp(pz, -0.25, 0.05) * (1 - ramp(pz, 1.0, 1.2)) : ramp(pz, -0.05, 0.25) * (1 - ramp(pz, 1.05, 1.25));
+      return { lean: up && h < 0.5 ? 7 : 2, rail: { x: RX, y: railY, side: up ? 'l' : 'r', w } };
+    };
+    const F0 = { l: ft(W, -0.2), r: ft(-W, -0.2) };
+    const w = walkSeq(F0, [{ wait: 0.2 },
+      { step: 'r', to: ft(-W, 0.37, 0.17), t: 0.75 }, { step: 'l', to: ft(W, 0.65, 0.34), t: 0.75 }, { step: 'r', to: ft(-W, 0.94, 0.51), t: 0.75 }, { step: 'l', to: ft(W, 1.2, 0.51), t: 0.6 },
+      { step: 'r', to: ft(0.0, 1.38, 0.51, 90), t: 0.55 }, { step: 'l', to: ft(-W, 1.32, 0.51, 180), t: 0.55 }, { step: 'r', to: ft(W, 1.3, 0.51, 180), t: 0.5 },
+      { step: 'l', to: ft(-W, 1.07, 0.51, 180), t: 0.55 }, { step: 'r', to: ft(W, 0.78, 0.34, 180), t: 0.7 }, { step: 'l', to: ft(-W, 0.5, 0.17, 180), t: 0.7 },
+      { step: 'r', to: ft(W, 0.17, 0, 180), t: 0.7 }, { step: 'l', to: ft(-W, -0.12, 0, 180), t: 0.6 },
+      { step: 'r', to: ft(0.0, -0.26, 0, 90), t: 0.55 }, { step: 'l', to: ft(W, -0.2, 0, 0), t: 0.55 }, { step: 'r', to: ft(-W, -0.2, 0, 0), t: 0.5 }, { wait: 0.2 }], { at });
+    return { dur: w.t, keys: w.keys.map(([t, p]) => [t / w.t, p]) };
+  })() },
+
+  // rustige buikademhaling, zittend: handen op de buik; 4 tellen in (buik naar voren, borst iets open), 6 tellen uit
+  adem: { dur: 10, props: ['chair-seat'], view: 'side', floor: false, keys: (() => {
+    const seat = { pos: [0, -0.385, 0], feet: { l: [0.02, 0.4], r: [-0.02, 0.4] } };
+    const out = mk(seat, { hands: { l: [0.085, 0.66, 0.165], r: [-0.085, 0.66, 0.165], pole: [1, -0.3, -0.6] }, head: [-2, 0, 0] });
+    const inn = mk(seat, { hands: { l: [0.09, 0.665, 0.2], r: [-0.09, 0.665, 0.2], pole: [1, -0.3, -0.6] }, spine1: [-2, 0, 0], spine2: [-3, 0, 0], neck: [2, 0, 0], head: [-1, 0, 0], sym: { Clav: [0, 0, 2] } });
+    return [[0, out], [0.4, inn], [1, out]];
   })() }
 };

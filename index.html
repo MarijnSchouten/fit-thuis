@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A70">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fit Thuis">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Fit Thuis</title>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -241,6 +248,9 @@ body.training { overflow: hidden; }
 .mini.warn { color: var(--conditie); border-color: var(--conditie); }
 input[type="time"] { font: inherit; font-size: 1.05rem; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); min-height: 52px; }
 label.btn { box-sizing: border-box; }
+.topbar > .row { flex: 1 1 auto !important; justify-content: flex-end; gap: 8px 12px; }
+.topbar > .row > * { flex: 0 0 auto; }
+@media (max-width: 480px) { .topbar > .row .btn-quiet { padding: 8px 12px; min-height: 44px; } }
 
 </style>
 <style>
@@ -1723,6 +1733,8 @@ function heatmap(weeks) {
     <div class="hm-key muted"><span>Minder</span><span class="hm hm-0"></span><span class="hm hm-1"></span><span class="hm hm-2"></span><span class="hm hm-3"></span><span>Meer</span><span style="margin-left:8px">(0 · tot 15 · tot 30 · 30+ min)</span></div>`;
 }
 
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 let histShow = 10;
 function renderProgress(keep) {
   stopPlayer();
@@ -1833,7 +1845,12 @@ function renderProgress(keep) {
       <h2>Dagelijkse herinnering</h2>
       <p class="muted">Zet een dagelijkse afspraak met melding in je agenda (iPhone, Mac, Outlook, Google). Je kunt hem daar altijd weer verwijderen.</p>
       <div class="row"><input type="time" id="rt" value="${remind}" aria-label="Tijd van de herinnering" style="flex:0 1 160px"><button class="btn-secondary" type="button" id="ics">Zet in agenda</button></div>
-    </div>`;
+    </div>
+    ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : `<div class="card">
+      <h2>Fit Thuis als app</h2>
+      <p class="muted">Zet Fit Thuis op je beginscherm: dan opent hij als een gewone app, schermvullend, en werkt hij ook zonder internet.</p>
+      ${installEvt ? `<button class="btn-primary" type="button" id="inst">Installeren</button>` : `<p>iPhone of iPad: tik in Safari op <b>Deel</b> (vierkant met pijl) en kies <b>Zet op beginscherm</b>. Mac: kies in Safari <b>Archief › Voeg toe aan Dock</b>. Chrome of Edge: klik op het installatie-icoon in de adresbalk.</p>`}
+    </div>`}`;
   $('#wg').onchange = e => { store.set('weekgoal', Number(e.target.value)); renderProgress(); };
   const wf = $('#wf');
   if (wf) wf.onsubmit = ev => {
@@ -1851,6 +1868,7 @@ function renderProgress(keep) {
   $('#imp-file').onchange = e => { const f = e.target.files[0]; if (f) importData(f); };
   $('#csv').onclick = exportCsv;
   $('#health').onchange = e => { store.set('health', e.target.checked); renderProgress(); };
+  if ($('#inst')) $('#inst').onclick = () => { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; renderProgress(true); }); };
   $('#ics').onclick = () => { store.set('remind', $('#rt').value || '09:00'); downloadIcs($('#rt').value || '09:00'); };
   if (keep !== true) window.scrollTo(0, 0);
 }
@@ -1933,6 +1951,8 @@ $('#nav-progress').onclick = renderProgress;
 $('.brand').style.cursor = 'pointer'; $('.brand').onclick = renderHome;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && player) keepAwake(); });
 renderHome();
+// Offline gebruik en installeren op het beginscherm
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 
 </body>

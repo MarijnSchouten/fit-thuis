@@ -7,7 +7,10 @@ telt af met gesproken aanwijzingen en laat bij elke oefening een getekende anima
 
 - Vijf niveaus per onderdeel (1 = starter, 5 = atletisch), die zich aanpassen aan hoe zwaar je de training vindt.
 - Werkt in elke moderne browser op pc, laptop, tablet en smartphone.
-- Gegevens (profiel, trainingen) worden alleen lokaal in de browser bewaard.
+- Gegevens (profiel, trainingen) worden alleen lokaal in de browser bewaard. Via Voortgang maak je een back-up die je op een ander apparaat kunt inlezen (samenvoegen).
+- Voortgang: grafieken, trainingskalender, niveaugeschiedenis, gewicht, mijlpalen, CSV-export.
+- Apple Gezondheid via een snelkoppeling in Opdrachten (uitleg in de app) en een dagelijkse herinnering als agenda-afspraak.
+- Installeerbaar op het beginscherm en offline bruikbaar (`manifest.webmanifest`, `sw.js`). Pas bij grote wijzigingen in `3d/` of `muziek/` het cachenummer in `sw.js` aan.
 - De animaties worden in de app zelf getekend (SVG); er zijn geen video's of externe diensten nodig.
 - In je profiel kies je of je een man of een vrouw ziet voordoen.
 - Tijdens de training speelt eigen muziek (map `muziek/`) die past bij het trainingsdeel; aan of uit te zetten bovenin of in het profiel.

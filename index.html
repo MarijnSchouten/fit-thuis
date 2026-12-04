@@ -199,6 +199,49 @@ body.training { overflow: hidden; }
   .card { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .ring .prog { transition: none; } }
+/* Voortgang */
+.stats4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 560px) { .stats4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .ax { fill: var(--muted); font-size: 12px; font-family: var(--font-body); }
+.chart .b { fill: var(--accent); } .chart .b-ok { fill: var(--souplesse); }
+.chart .goal { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .7; }
+.chart .goal-t { fill: var(--ink); }
+.chart .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .dt { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.chart .hit:hover .b, .chart .hit:hover .b-ok { opacity: .8; }
+.chart .hit:hover .dt { r: 7; }
+.hm-grid { display: grid; gap: 3px; align-items: center; max-width: 560px; }
+.hm { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--line); min-width: 8px; }
+.hm-1 { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.hm-2 { background: color-mix(in srgb, var(--accent) 65%, var(--surface)); }
+.hm-3 { background: var(--accent); }
+.hm-f { background: transparent; border: 1px dashed var(--line); box-sizing: border-box; }
+.hm-l { font-size: .72rem; color: var(--muted); padding-right: 6px; grid-column: 1; }
+.hm-key { display: flex; align-items: center; gap: 4px; font-size: .8rem; flex-wrap: wrap; }
+.hm-key .hm { width: 14px; }
+.hbars { display: flex; flex-direction: column; gap: 10px; }
+.hbar { display: grid; grid-template-columns: 90px minmax(0, 1fr) 70px; gap: 10px; align-items: center; }
+.hb-t { height: 14px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.hb-t span { display: block; height: 100%; border-radius: 999px; }
+.hb-v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.lvdots { display: flex; gap: 4px; }
+.lvdots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c); box-sizing: border-box; }
+.lvdots i.on { background: var(--c); }
+.toplist { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 4px; }
+.toplist li { display: list-item; }
+.toplist li span:last-child { float: right; font-variant-numeric: tabular-nums; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge { border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .9rem; color: var(--muted); }
+.badge.got { border-color: var(--sun); color: var(--ink); background: color-mix(in srgb, var(--sun) 18%, var(--surface)); font-weight: 700; }
+.howto { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 6px; }
+.linkbtn { text-decoration: none; display: inline-flex; align-items: center; margin-left: 6px; }
+#hist .mini { margin-left: 6px; }
+.mini.warn { color: var(--conditie); border-color: var(--conditie); }
+input[type="time"] { font: inherit; font-size: 1.05rem; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); min-height: 52px; }
+label.btn { box-sizing: border-box; }
+
 </style>
 <style>
 :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -215,6 +258,7 @@ img { max-width: 100%; }
     <div class="row" style="flex:0 0 auto">
       <label class="toggle"><input type="checkbox" id="voice-toggle" checked> Spraak</label>
       <label class="toggle"><input type="checkbox" id="music-toggle" checked> Muziek</label>
+      <button class="btn-quiet" id="nav-progress" type="button">Voortgang</button>
       <button class="btn-quiet" id="nav-profile" type="button">Profiel</button>
     </div>
   </div>
@@ -1318,17 +1362,22 @@ function renderHome() {
         <div class="stat"><b>${st.streak}</b><span class="muted">dagen op rij</span></div>
         <div class="stat"><b>${st.total}</b><span class="muted">trainingen</span></div>
       </div>
-      <div class="field"><span class="muted">Weekdoel: 150 minuten bewegen</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${st.weekMin}"><span style="width:${Math.min(100, st.weekMin / 1.5)}%"></span></div></div>
+      <div class="field"><span class="muted">Weekdoel: ${weekGoal()} minuten bewegen${st.weekMin >= weekGoal() ? ' · gehaald!' : ''}</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${weekGoal()}" aria-valuenow="${st.weekMin}"><span style="width:${Math.min(100, st.weekMin / weekGoal() * 100)}%"></span></div></div>
       ${history.length ? `<h3>Laatste trainingen</h3><ul class="list">${history.slice(-5).reverse().map(h => `<li><span>${new Date(h.date + 'T12:00').toLocaleDateString('nl-NL', {weekday:'short', day:'numeric', month:'short'})} · ${esc(h.focus)}</span><span>${h.minutes} min · zwaarte ${h.rpe}/10</span></li>`).join('')}</ul>` : `<p class="muted">Nog geen trainingen. Na je eerste training zie je hier je voortgang.</p>`}
+      <button class="btn-secondary" type="button" id="go-progress">Alle voortgang en grafieken</button>
+      ${history.length >= 5 && (!store.get('lastBackup', null) || (Date.now() - new Date(store.get('lastBackup') + 'T12:00')) > 30 * 86400000) ? `<p class="note">Je gegevens staan alleen in deze browser. Maak af en toe een back-up via <a href="#" id="go-backup">Voortgang</a>.</p>` : ''}
     </div>
     ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}<p class="muted">Niveaus passen zich automatisch aan op hoe zwaar je de trainingen vindt. Met − en + zet je ze zelf bij. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
   `;
   $('#start').onclick = () => startPlayer(w);
+  $('#go-progress').onclick = renderProgress;
+  if ($('#go-backup')) $('#go-backup').onclick = ev => { ev.preventDefault(); renderProgress(); $('#data').scrollIntoView({block: 'start'}); };
   $('#reshuffle').onclick = () => { store.set('shuffle.' + w.key, store.get('shuffle.' + w.key, 0) + 1); renderHome(); };
   view.querySelectorAll('[data-go="profile"]').forEach(b => b.onclick = renderProfile);
   view.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => {
     const k = b.dataset.lv, v = Math.max(1, Math.min(5, profile.levels[k] + Number(b.dataset.d)));
-    profile.levels[k] = v; profile.bonus[k] = 0; profile.rpeLog = profile.rpeLog || {}; profile.rpeLog[k] = [];
+    const before = {...profile.levels};
+    profile.levels[k] = v; logLevels(before, 'zelf aangepast'); profile.bonus[k] = 0; profile.rpeLog = profile.rpeLog || {}; profile.rpeLog[k] = [];
     store.set('profile', profile); renderHome();
   });
 }
@@ -1383,8 +1432,9 @@ function renderProfile() {
       name: $('#pf-name').value.trim(), presenter: (f.querySelector('input[name="presenter"]:checked') || {}).value || 'vrouw', age: $('#pf-age').value, length: $('#pf-len').value, weight: $('#pf-kg').value,
       answers: ans, levels: prev && prev.answers && ['act','run','push','squat','leg','flex'].every(k => prev.answers[k] === ans[k]) ? prev.levels : levels,
       bonus: prev && prev.bonus ? prev.bonus : {kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog: prev ? prev.rpeLog || {} : {},
-      weights: prev && prev.weights ? prev.weights : []
+      weights: prev && prev.weights ? prev.weights : [], levelLog: prev && prev.levelLog ? prev.levelLog : []
     };
+    if (prev && prev.levels) logLevels(prev.levels, 'nieuwe profielantwoorden');
     if (profile.weight) {
       const t = dayKey(new Date()); profile.weights = profile.weights.filter(x => x.date !== t); profile.weights.push({date:t, kg:Number(profile.weight)});
     }
@@ -1553,10 +1603,18 @@ function finishWorkout(complete) {
     const now = Date.now();
     usedIds.forEach(id => usage[id] = now); store.set('usage', usage);
     const cats = Object.keys(p.workDone).filter(k => p.workDone[k] > 0);
-    history.push({date: dayKey(new Date()), focus: p.w.focus, minutes, rpe: chosen, work: p.workDone, complete});
+    const st0 = new Date(p.started), entry = {date: dayKey(st0), t: `${dayKey(st0)}T${pad(st0.getHours())}:${pad(st0.getMinutes())}:00`, focus: p.w.focus, minutes, rpe: chosen, work: p.workDone, complete, ex: usedIds, kcal: estKcal(minutes, chosen)};
+    history.push(entry);
     store.set('history', history);
+    const before = profile ? {...profile.levels} : null;
     const msgs = profile ? adjustLevels(cats, chosen) : [];
-    if (msgs.length) { const a = $('#adj'); a.hidden = false; a.textContent = msgs.join(' '); $('#save').textContent = 'Naar het overzicht'; $('#save').onclick = renderHome; }
+    logLevels(before, 'automatisch');
+    const health = store.get('health', false);
+    if (msgs.length || health) {
+      const a = $('#adj'); if (msgs.length) { a.hidden = false; a.textContent = msgs.join(' '); }
+      if (health) a.insertAdjacentHTML('afterend', `<a class="btn btn-secondary" href="${healthUrl(entry)}">In Apple Gezondheid zetten</a>`);
+      $('#save').textContent = 'Naar het overzicht'; $('#save').onclick = renderHome;
+    }
     else renderHome();
   };
 }
@@ -1580,6 +1638,289 @@ function adjustLevels(cats, rpe) {
   return msgs;
 }
 
+/* ---------- Voortgang (stap 3) en gegevens (stap 4) ---------- */
+// Statistieken, grafieken, mijlpalen, back-up/herstel tussen apparaten, Apple Gezondheid via Snelkoppelingen en een agendaherinnering.
+const NLDATE = (k, o) => new Date(k + 'T12:00').toLocaleDateString('nl-NL', o || {weekday:'short', day:'numeric', month:'short'});
+const weekGoal = () => store.get('weekgoal', 150);
+const dayAdd = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+function bodyWeight() {
+  const w = (profile && profile.weights) || [];
+  const kg = w.length ? w[w.length - 1].kg : Number(profile && profile.weight);
+  return kg > 30 ? kg : 0;
+}
+// Schatting met MET-waarden: hoe zwaarder je de training vond, hoe hoger de intensiteit.
+function estKcal(minutes, rpe) {
+  const met = rpe >= 8 ? 7 : rpe >= 6 ? 5.5 : rpe >= 4 ? 4.5 : 3.5;
+  return Math.round(met * (bodyWeight() || 75) * minutes / 60);
+}
+function logLevels(before, why) {
+  if (!profile || !before) return;
+  const log = profile.levelLog = profile.levelLog || [];
+  Object.keys(CATNAME).forEach(k => { if (before[k] !== profile.levels[k]) log.push({date: dayKey(new Date()), k, from: before[k], to: profile.levels[k], why}); });
+  store.set('profile', profile);
+}
+function streaks() {
+  const days = [...new Set(history.map(h => h.date))].sort();
+  let best = 0, run = 0, prev = null;
+  days.forEach(k => { run = prev && dayKey(dayAdd(new Date(prev + 'T12:00'), 1)) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; });
+  return best;
+}
+function weekTotals(n) {
+  const ws = weekStart(new Date()), out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const s = dayAdd(ws, -7 * i), e = dayAdd(s, 7);
+    const hs = history.filter(h => { const d = new Date(h.date + 'T12:00'); return d >= s && d < e; });
+    out.push({start: s, min: hs.reduce((a, h) => a + h.minutes, 0), n: hs.length});
+  }
+  return out;
+}
+const BADGES = [
+  ['Eerste training', s => s.total >= 1], ['10 trainingen', s => s.total >= 10], ['25 trainingen', s => s.total >= 25],
+  ['50 trainingen', s => s.total >= 50], ['100 trainingen', s => s.total >= 100], ['3 dagen op rij', s => s.best >= 3],
+  ['7 dagen op rij', s => s.best >= 7], ['30 dagen op rij', s => s.best >= 30], ['Weekdoel gehaald', s => s.goalWeeks >= 1],
+  ['4 weken weekdoel', s => s.goalWeeks >= 4], ['10 uur getraind', s => s.totalMin >= 600], ['Niveau omhoog', s => s.ups >= 1]
+];
+
+/* Kleine SVG-grafieken: dunne lijnen, rustige assen, met een tooltip per punt (title) en een tabel als alternatief. */
+const chartW = () => Math.max(300, Math.min(640, (view.clientWidth || 640) - 48));
+function svgBars(rows, goal) {
+  const W = chartW(), H = 200, L = 34, B = 26, T = 10, max = Math.max(goal * 1.15, ...rows.map(r => r.v), 10);
+  const y = v => T + (H - T - B) * (1 - v / max), bw = (W - L) / rows.length;
+  const ticks = [0, Math.round(max / 2 / 10) * 10, Math.round(max / 10) * 10].filter((v, i, a) => a.indexOf(v) === i && v <= max);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Minuten per week">
+    ${ticks.map(t => `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" class="grid"/><text x="${L - 6}" y="${y(t) + 4}" class="ax" text-anchor="end">${t}</text>`).join('')}
+    ${rows.map((r, i) => { const h = Math.max(0, y(0) - y(r.v)), x = L + i * bw + 3;
+      return `<g class="hit"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent"/>${h ? `<path d="M${x},${y(0)} v${-(h - 4)} q0,-4 4,-4 h${bw - 14} q4,0 4,4 v${h - 4} z" class="${r.v >= goal ? 'b-ok' : 'b'}"/>` : ''}<text x="${x + (bw - 6) / 2}" y="${H - 8}" class="ax" text-anchor="middle">${W < 500 && (rows.length - 1 - i) % 2 ? '' : r.label}</text><title>${r.title}: ${r.v} min</title></g>`; }).join('')}
+    <line x1="${L}" x2="${W}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/>
+  </svg>`;
+}
+function svgLine(pts, opts) {
+  const W = chartW(), H = 190, L = 40, B = 26, T = 12;
+  if (pts.length < 2) return `<p class="muted">${opts.empty}</p>`;
+  const vs = pts.map(p => p.v), lo = opts.min != null ? opts.min : Math.floor(Math.min(...vs) - 1), hi = opts.max != null ? opts.max : Math.ceil(Math.max(...vs) + 1);
+  const x = i => L + 8 + (W - L - 16) * i / (pts.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
+  const ticks = opts.ticks || [lo, (lo + hi) / 2, hi].map(v => Math.round(v * 10) / 10);
+  const lab = [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${opts.label}">
+    ${ticks.map(t => `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" class="grid"/><text x="${L - 6}" y="${y(t) + 4}" class="ax" text-anchor="end">${String(t).replace('.', ',')}</text>`).join('')}
+    <polyline points="${pts.map((p, i) => `${x(i)},${y(p.v)}`).join(' ')}" class="ln"/>
+    ${pts.map((p, i) => `<g class="hit"><circle cx="${x(i)}" cy="${y(p.v)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(p.v)}" r="4.5" class="dt"/><title>${p.title}: ${String(p.v).replace('.', ',')}${opts.unit || ''}</title></g>`).join('')}
+    ${lab.filter((v, i, a) => a.indexOf(v) === i).map(i => `<text x="${x(i)}" y="${H - 8}" class="ax" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${pts[i].label}</text>`).join('')}
+  </svg>`;
+}
+function heatmap(weeks) {
+  const ws = weekStart(new Date()), start = dayAdd(ws, -7 * (weeks - 1)), byDay = {};
+  history.forEach(h => byDay[h.date] = (byDay[h.date] || 0) + h.minutes);
+  const today = dayKey(new Date());
+  let cells = '';
+  for (let w = 0; w < weeks; w++) for (let d = 0; d < 7; d++) {
+    const k = dayKey(dayAdd(start, w * 7 + d)), m = byDay[k] || 0, future = k > today;
+    const lvl = future ? 'f' : m === 0 ? 0 : m < 15 ? 1 : m < 30 ? 2 : 3;
+    cells += `<span class="hm hm-${lvl}" style="grid-column:${w + 2};grid-row:${d + 1}" title="${NLDATE(k, {weekday:'long', day:'numeric', month:'long'})}: ${future ? '' : m ? m + ' min' : 'geen training'}"></span>`;
+  }
+  const rows = ['ma','','wo','','vr','','zo'].map((t, i) => `<span class="hm-l" style="grid-row:${i + 1}">${t}</span>`).join('');
+  return `<div class="hm-grid" style="grid-template-columns:auto repeat(${weeks}, minmax(0, 1fr))">${rows}${cells}</div>
+    <div class="hm-key muted"><span>Minder</span><span class="hm hm-0"></span><span class="hm hm-1"></span><span class="hm hm-2"></span><span class="hm hm-3"></span><span>Meer</span><span style="margin-left:8px">(0 · tot 15 · tot 30 · 30+ min)</span></div>`;
+}
+
+let histShow = 10;
+function renderProgress(keep) {
+  stopPlayer();
+  if (keep !== true) histShow = 10;
+  const st = stats(), best = streaks(), goal = weekGoal();
+  const totalMin = history.reduce((a, h) => a + h.minutes, 0);
+  const allWeeks = weekTotals(52), goalWeeks = allWeeks.filter(w => w.min >= goal).length;
+  const ups = ((profile && profile.levelLog) || []).filter(l => l.to > l.from).length;
+  const kcal = history.reduce((a, h) => a + (h.kcal || estKcal(h.minutes, h.rpe)), 0);
+  const rpes = history.filter(h => h.rpe);
+  const avgRpe = rpes.length ? (rpes.reduce((a, h) => a + h.rpe, 0) / rpes.length).toFixed(1).replace('.', ',') : '–';
+  const weeks = weekTotals(12);
+  const bars = weeks.map(w => ({v: w.min, label: `${w.start.getDate()}/${w.start.getMonth() + 1}`, title: `Week van ${w.start.toLocaleDateString('nl-NL', {day:'numeric', month:'long'})} (${w.n}×)`}));
+  const work = {kracht:0, conditie:0, balans:0, souplesse:0};
+  history.forEach(h => Object.keys(work).forEach(k => work[k] += (h.work && h.work[k]) || 0));
+  const workMax = Math.max(1, ...Object.values(work));
+  const counts = {};
+  history.forEach(h => (h.ex || []).forEach(id => counts[id] = (counts[id] || 0) + 1));
+  const top = Object.entries(counts).filter(([id]) => EXBY[id] && id !== 'adem').sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const rpePts = rpes.slice(-20).map(h => ({v: h.rpe, label: NLDATE(h.date, {day:'numeric', month:'short'}), title: `${NLDATE(h.date)} · ${h.focus}`}));
+  const wts = ((profile && profile.weights) || []).slice(-30);
+  const wPts = wts.map(w => ({v: w.kg, label: NLDATE(w.date, {day:'numeric', month:'short'}), title: NLDATE(w.date)}));
+  const levelLog = ((profile && profile.levelLog) || []).slice().reverse();
+  const S = {total: st.total, best, goalWeeks, totalMin, ups};
+  const health = store.get('health', false), remind = store.get('remind', '09:00');
+  view.innerHTML = `
+    <div class="card">
+      <h1>Voortgang</h1>
+      <div class="stats stats4">
+        <div class="stat"><b>${st.total}</b><span class="muted">trainingen</span></div>
+        <div class="stat"><b>${(totalMin / 60).toFixed(1).replace('.', ',')}</b><span class="muted">uur in totaal</span></div>
+        <div class="stat"><b>${st.streak}</b><span class="muted">dagen op rij nu</span></div>
+        <div class="stat"><b>${best}</b><span class="muted">langste reeks</span></div>
+        <div class="stat"><b>${goalWeeks}</b><span class="muted">weken doel gehaald</span></div>
+        <div class="stat"><b>${avgRpe}</b><span class="muted">gem. zwaarte</span></div>
+        <div class="stat"><b>${kcal.toLocaleString('nl-NL')}</b><span class="muted">kcal (schatting)</span></div>
+        <div class="stat"><b>${Math.max(0, ...allWeeks.map(w => w.min))}</b><span class="muted">min beste week</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Minuten per week</h2>
+      <p class="muted">De laatste 12 weken. De stippellijn is je weekdoel (${goal} min); groen is een week waarin je dat haalde.</p>
+      ${svgBars(bars, goal)}
+      <div class="field"><label for="wg">Weekdoel</label><select id="wg">${[60, 90, 120, 150, 180, 210, 300].map(v => `<option value="${v}" ${v === goal ? 'selected' : ''}>${v} minuten${v === 150 ? ' (beweegrichtlijn)' : ''}</option>`).join('')}</select></div>
+    </div>
+    <div class="card">
+      <h2>Trainingskalender</h2>
+      ${heatmap(16)}
+    </div>
+    <div class="card">
+      <h2>Actieve tijd per onderdeel</h2>
+      <div class="hbars">${Object.keys(work).map(k => `<div class="hbar"><span class="hb-l">${CATNAME[k]}</span><span class="hb-t"><span style="width:${work[k] / workMax * 100}%;background:var(--${k})"></span></span><span class="hb-v">${fmtMin(work[k])} min</span></div>`).join('')}</div>
+    </div>
+    <div class="card">
+      <h2>Hoe zwaar vond je het?</h2>
+      <p class="muted">Zwaarte van je laatste trainingen (1 = heel licht, 10 = maximaal). Vind je het steeds licht, dan gaat je niveau vanzelf omhoog.</p>
+      ${svgLine(rpePts, {min: 1, max: 10, ticks: [1, 5, 10], label: 'Zwaarte per training', empty: 'Na twee trainingen zie je hier een grafiek.'})}
+    </div>
+    <div class="card">
+      <h2>Niveaus</h2>
+      ${profile ? `<div class="stats stats4">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>${profile.levels[k]}</b><span class="lvdots" aria-label="niveau ${profile.levels[k]} van 5">${[1,2,3,4,5].map(i => `<i class="${i <= profile.levels[k] ? 'on' : ''}" style="--c:var(--${k})"></i>`).join('')}</span></div>`).join('')}</div>
+        ${levelLog.length ? `<ul class="list">${levelLog.slice(0, 12).map(l => `<li><span>${NLDATE(l.date)} · ${CATNAME[l.k]}</span><span>${l.to > l.from ? '▲' : '▼'} niveau ${l.from} → ${l.to}${l.why ? ' · ' + esc(l.why) : ''}</span></li>`).join('')}</ul>` : `<p class="muted">Als een niveau verandert, zie je dat hier terug.</p>`}`
+      : `<p class="muted">Maak eerst een profiel aan.</p>`}
+    </div>
+    <div class="card">
+      <h2>Gewicht</h2>
+      ${svgLine(wPts, {label: 'Gewicht in kg', unit: ' kg', empty: wPts.length ? `Laatste meting: ${String(wPts[0].v).replace('.', ',')} kg. Na twee metingen zie je een grafiek.` : 'Nog geen metingen.'})}
+      ${wPts.length >= 2 ? `<p class="muted">Sinds ${NLDATE(wts[0].date, {day:'numeric', month:'long'})}: ${(() => { const d = Math.round((wts[wts.length - 1].kg - wts[0].kg) * 10) / 10; return (d > 0 ? '+' : '') + String(d).replace('.', ','); })()} kg</p>` : ''}
+      ${profile ? `<form class="row" id="wf"><input type="number" id="wkg" min="35" max="250" step="0.1" inputmode="decimal" placeholder="Gewicht vandaag (kg)" aria-label="Gewicht vandaag in kg" style="flex:2 1 160px"><button class="btn-secondary" type="submit">Opslaan</button></form>` : ''}
+    </div>
+    ${top.length ? `<div class="card"><h2>Meest gedaan</h2><ol class="toplist">${top.map(([id, n]) => `<li><span>${esc(EXBY[id].n)}</span><span class="muted">${n}×</span></li>`).join('')}</ol></div>` : ''}
+    <div class="card">
+      <h2>Mijlpalen</h2>
+      <div class="badges">${BADGES.map(([t, f]) => { const ok = f(S); return `<span class="badge${ok ? ' got' : ''}">${ok ? '★' : '☆'} ${t}</span>`; }).join('')}</div>
+    </div>
+    <div class="card">
+      <h2>Alle trainingen</h2>
+      ${history.length ? `<ul class="list" id="hist">${history.map((h, i) => [h, i]).reverse().slice(0, histShow).map(([h, i]) => `<li><span>${NLDATE(h.date)} · ${esc(h.focus)}${h.complete === false ? ' <span class="muted">(gestopt)</span>' : ''}</span><span>${h.minutes} min · zwaarte ${h.rpe || '–'}/10 ${health ? `<a class="mini linkbtn" href="${healthUrl(h)}">Gezondheid</a>` : ''}<button type="button" class="mini" data-del="${i}">Verwijderen</button></span></li>`).join('')}</ul>${history.length > histShow ? `<button class="btn-quiet" type="button" id="more">Meer tonen (${history.length - histShow} oudere)</button>` : ''}` : `<p class="muted">Nog geen trainingen.</p>`}
+    </div>
+    <div class="card" id="data">
+      <h2>Back-up en andere apparaten</h2>
+      <p class="muted">Je gegevens staan alleen in deze browser. Maak een back-up om ze te bewaren of om op een ander apparaat (telefoon, laptop) verder te gaan: sla het bestand op, bijvoorbeeld in iCloud Drive, en open het daar met "Back-up inlezen".</p>
+      <div class="row">
+        <button class="btn-primary" type="button" id="exp">Back-up maken</button>
+        <label class="btn btn-secondary" for="imp-file">Back-up inlezen</label><input type="file" id="imp-file" accept=".json,application/json" hidden>
+        <button class="btn-quiet" type="button" id="csv">Trainingen als CSV</button>
+      </div>
+      <p class="muted" style="font-size:.92rem">Bij inlezen worden trainingen en metingen samengevoegd: niets gaat verloren en dubbele trainingen worden overgeslagen. Je profiel neem je alleen over als dit apparaat er nog geen heeft.</p>
+      <p id="imp-msg" class="note" hidden></p>
+    </div>
+    <div class="card">
+      <h2>Apple Gezondheid</h2>
+      <p class="muted">Een website kan niet zelf in Apple Gezondheid schrijven. Met een snelkoppeling op je iPhone lukt het wel: na elke training tik je op "In Apple Gezondheid zetten" en de training komt met duur en geschatte kilocalorieën in Gezondheid, en daarmee ook in je Activiteit-ringen.</p>
+      <label class="toggle"><input type="checkbox" id="health" ${health ? 'checked' : ''}> Knop voor Apple Gezondheid tonen</label>
+      <details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Snelkoppeling maken (eenmalig, 2 minuten)</summary>
+        <ol class="howto">
+          <li>Open de app <b>Opdrachten</b> (Shortcuts) op je iPhone en tik op <b>+</b>.</li>
+          <li>Noem de opdracht precies <b>Fit Thuis</b>.</li>
+          <li>Voeg de taak <b>Haal woordenboek op uit invoer</b> toe (Get Dictionary from Input), met als invoer <i>Invoer opdracht</i>. Tik bij de opdracht op het i-symbool en zet <i>Ontvang tekst</i> aan.</li>
+          <li>Voeg <b>Haal woordenboekwaarde op</b> toe voor sleutel <b>minuten</b>, en nog een keer voor sleutel <b>kcal</b>.</li>
+          <li>Voeg <b>Registreer training</b> toe (Log Workout): kies als type bijvoorbeeld <i>Functionele krachttraining</i>, vul bij duur de waarde <i>minuten</i> in en bij energie <i>kcal</i>.</li>
+          <li>Klaar. Tik in Fit Thuis na een training op de knop; de eerste keer vraagt je iPhone om toestemming voor Gezondheid.</li>
+        </ol>
+        <p class="muted" style="font-size:.92rem">De app stuurt ook <b>start</b> (begintijd) en <b>naam</b> mee, als je die wilt gebruiken. Kilocalorieën zijn een schatting op basis van duur, zwaarte en je gewicht (${bodyWeight() ? bodyWeight().toString().replace('.', ',') + ' kg' : 'vul je gewicht in voor een betere schatting'}).</p>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Dagelijkse herinnering</h2>
+      <p class="muted">Zet een dagelijkse afspraak met melding in je agenda (iPhone, Mac, Outlook, Google). Je kunt hem daar altijd weer verwijderen.</p>
+      <div class="row"><input type="time" id="rt" value="${remind}" aria-label="Tijd van de herinnering" style="flex:0 1 160px"><button class="btn-secondary" type="button" id="ics">Zet in agenda</button></div>
+    </div>`;
+  $('#wg').onchange = e => { store.set('weekgoal', Number(e.target.value)); renderProgress(); };
+  const wf = $('#wf');
+  if (wf) wf.onsubmit = ev => {
+    ev.preventDefault(); const kg = Number(String($('#wkg').value).replace(',', '.'));
+    if (!(kg >= 35 && kg <= 250)) return;
+    const t = dayKey(new Date()); profile.weights = (profile.weights || []).filter(x => x.date !== t); profile.weights.push({date: t, kg});
+    profile.weight = String(kg); store.set('profile', profile); renderProgress();
+  };
+  view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (b.dataset.sure) { history.splice(Number(b.dataset.del), 1); store.set('history', history); renderProgress(); }
+    else { b.dataset.sure = '1'; b.textContent = 'Zeker weten?'; b.classList.add('warn'); }
+  });
+  if ($('#more')) $('#more').onclick = () => { histShow += 20; const y = scrollY; renderProgress(true); scrollTo(0, y); };
+  $('#exp').onclick = exportData;
+  $('#imp-file').onchange = e => { const f = e.target.files[0]; if (f) importData(f); };
+  $('#csv').onclick = exportCsv;
+  $('#health').onchange = e => { store.set('health', e.target.checked); renderProgress(); };
+  $('#ics').onclick = () => { store.set('remind', $('#rt').value || '09:00'); downloadIcs($('#rt').value || '09:00'); };
+  if (keep !== true) window.scrollTo(0, 0);
+}
+
+function healthUrl(h) {
+  const data = {minuten: h.minutes, kcal: h.kcal || estKcal(h.minutes, h.rpe), start: h.t || (h.date + 'T12:00:00'), naam: 'Fit Thuis: ' + h.focus};
+  return 'shortcuts://run-shortcut?name=' + encodeURIComponent('Fit Thuis') + '&input=text&text=' + encodeURIComponent(JSON.stringify(data));
+}
+function download(name, text, type, noShare) {
+  const blob = new Blob([text], {type});
+  const file = typeof File === 'function' ? new File([blob], name, {type}) : null;
+  // Op telefoons: deelmenu (bewaren in Bestanden/iCloud, AirDrop); elders gewoon downloaden.
+  if (!noShare && file && navigator.canShare && navigator.canShare({files: [file]}) && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({files: [file], title: name}).catch(() => {}); return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function exportData() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.')) data[k.slice(6)] = store.get(k.slice(6), null);
+  }
+  download(`fit-thuis-back-up-${dayKey(new Date())}.json`, JSON.stringify({app: 'fit-thuis', version: 1, exported: new Date().toISOString(), data}, null, 1), 'application/json');
+  store.set('lastBackup', dayKey(new Date()));
+}
+function importData(file) {
+  const msg = $('#imp-msg');
+  file.text().then(txt => {
+    const j = JSON.parse(txt);
+    if (!j || j.app !== 'fit-thuis' || !j.data) throw new Error('geen back-up');
+    const d = j.data, sig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
+    const have = new Set(history.map(sig));
+    const add = (d.history || []).filter(h => h && h.date && !have.has(sig(h)));
+    history = history.concat(add).sort((a, b) => (a.date + (a.t || '')).localeCompare(b.date + (b.t || '')));
+    store.set('history', history);
+    Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
+    let pmsg = '';
+    if (d.profile && !profile) { profile = d.profile; pmsg = ' Profiel overgenomen.'; }
+    else if (d.profile && profile) {
+      const ws = {}; (profile.weights || []).concat(d.profile.weights || []).forEach(w => ws[w.date] = w); profile.weights = Object.values(ws).sort((a, b) => a.date.localeCompare(b.date));
+      const ls = {}; (profile.levelLog || []).concat(d.profile.levelLog || []).forEach(l => ls[l.date + l.k + l.from + l.to] = l); profile.levelLog = Object.values(ls).sort((a, b) => a.date.localeCompare(b.date));
+    }
+    if (profile) store.set('profile', profile);
+    ['weekgoal', 'health', 'remind'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
+    renderProgress();
+    const m = $('#imp-msg'); m.hidden = false; m.textContent = `Back-up ingelezen: ${add.length} training${add.length === 1 ? '' : 'en'} toegevoegd.${pmsg}`;
+    $('#data').scrollIntoView({block: 'start'});
+  }).catch(() => { msg.hidden = false; msg.textContent = 'Dit bestand is geen Fit Thuis-back-up.'; });
+}
+function exportCsv() {
+  const head = ['datum', 'tijd', 'training', 'minuten', 'zwaarte', 'kcal_schatting', 'kracht_min', 'conditie_min', 'balans_min', 'souplesse_min', 'voltooid'];
+  const rows = history.map(h => [h.date, h.t ? h.t.slice(11, 16) : '', '"' + String(h.focus).replace(/"/g, '""') + '"', h.minutes, h.rpe || '', h.kcal || estKcal(h.minutes, h.rpe),
+    ...['kracht', 'conditie', 'balans', 'souplesse'].map(k => fmtMin((h.work && h.work[k]) || 0)), h.complete === false ? 'nee' : 'ja']);
+  download(`fit-thuis-trainingen-${dayKey(new Date())}.csv`, '﻿' + [head].concat(rows).map(r => r.join(';')).join('\r\n'), 'text/csv');
+}
+function downloadIcs(time) {
+  const [hh, mm] = time.split(':'), d = new Date(); d.setHours(Number(hh), Number(mm), 0, 0);
+  if (d < new Date()) d.setDate(d.getDate() + 1);
+  const f = x => `${x.getFullYear()}${pad(x.getMonth() + 1)}${pad(x.getDate())}T${pad(x.getHours())}${pad(x.getMinutes())}00`;
+  const e = new Date(d.getTime() + 30 * 60000), now = new Date();
+  const url = location.href.split('#')[0].split('?')[0];
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fit Thuis//NL', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:fit-thuis-${now.getTime()}@fit-thuis`, `DTSTAMP:${now.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    `DTSTART:${f(d)}`, `DTEND:${f(e)}`, 'RRULE:FREQ=DAILY', 'SUMMARY:Fit Thuis: training', `DESCRIPTION:Tijd voor je dagelijkse training! ${url}`, `URL:${url}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Tijd voor Fit Thuis', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  download('fit-thuis-herinnering.ics', ics, 'text/calendar', true);
+}
+
 /* ---------- Start ---------- */
 const mt = $('#music-toggle');
 mt.checked = musicOn;
@@ -1588,6 +1929,8 @@ const vt = $('#voice-toggle');
 vt.checked = voiceOn;
 vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voiceOn) say('Spraak staat aan'); };
 $('#nav-profile').onclick = renderProfile;
+$('#nav-progress').onclick = renderProgress;
+$('.brand').style.cursor = 'pointer'; $('.brand').onclick = renderHome;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && player) keepAwake(); });
 renderHome();
 </script>

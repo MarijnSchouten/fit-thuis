@@ -273,8 +273,9 @@ export const EX3D = {
     mk(s({ Clav: [0, 16, 6] }))) },
 
   // armcirkels: armen gestrekt zijwaarts op schouderhoogte, kleine cirkels vanuit de schouders (naar voren, omhoog, terug, omlaag)
-  armcirkel: { smooth: true, dur: 2.4, view: 'quarter', keys: loop(...[...Array(16).keys()].map(i => {
-    const t = i * Math.PI / 8;
+  // twee rondjes naar voren, dan twee rondjes naar achteren
+  armcirkel: { smooth: true, dur: 9.6, view: 'quarter', keys: loop(...[...Array(64).keys()].map(i => {
+    const t = (i < 32 ? i : 64 - i) * Math.PI / 8;
     return mk(s({ Arm: [0, -14 * Math.cos(t), 86 + 14 * Math.sin(t)], Fore: [0, 0, 0], Hand: [0, 0, 0] }));
   })) },
 

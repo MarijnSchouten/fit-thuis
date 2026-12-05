@@ -1202,7 +1202,7 @@ function stats() {
 let musicOn = store.get('music', true);
 const MUSIC_VOL = 0.5, DUCK = 0.3;
 const TRACKS = { warm: 'warming-up', kracht: 'kracht', conditie: 'conditie', balans: 'balans', souplesse: 'souplesse', adem: 'ademhaling' };
-const music = { key: null, cur: null, all: [], duck: 1, paused: false };
+const music = { key: null, cur: null, pool: {}, duck: 1, paused: false };
 function trackFor(step) {
   if (step.ex.id === 'adem') return 'adem';
   if (step.part === 'Warming-up') return 'warm';
@@ -1215,29 +1215,38 @@ function setGain(m, v, secs) {
   if (m.gain) { const c = audioCtx; m.gain.gain.cancelScheduledValues(c.currentTime); m.gain.gain.setValueAtTime(m.gain.gain.value, c.currentTime); m.gain.gain.linearRampToValueAtTime(v, c.currentTime + secs); }
   else { clearInterval(m.iv); const step = (v - m.el.volume) / Math.max(1, secs * 20); m.iv = setInterval(() => { const nv = m.el.volume + step; if ((step >= 0 && nv >= v) || (step < 0 && nv <= v)) { m.el.volume = Math.max(0, Math.min(1, v)); clearInterval(m.iv); } else m.el.volume = Math.max(0, Math.min(1, nv)); }, 50); }
 }
-function musicPlay(key) {
-  if (!musicOn || !key || (music.key === key && music.cur)) return;
-  music.key = key;
+// Eén vast element per nummer dat zichzelf herhaalt (loop). Bij de start van de training (een klik) worden ze
+// allemaal kort ontgrendeld, zodat ook iPhone/iPad later van nummer mag wisselen zonder nieuwe klik.
+function musicEl(key) {
+  if (music.pool[key]) return music.pool[key];
   const el = new Audio('muziek/' + TRACKS[key] + '.mp3');
-  el.preload = 'auto';
+  el.preload = 'auto'; el.loop = true;
   const m = { el, key, gain: null, target: 0 };
   try { const c = ctx(); if (c && c.createMediaElementSource && location.protocol !== 'file:') { const src = c.createMediaElementSource(el); m.gain = c.createGain(); m.gain.gain.value = 0; src.connect(m.gain); m.gain.connect(c.destination); } } catch (e) { m.gain = null; }
   if (!m.gain) el.volume = 0;
-  el.addEventListener('timeupdate', () => {
-    // vlak voor het einde hetzelfde nummer opnieuw laten invloeien
-    if (m === music.cur && el.duration && el.duration - el.currentTime < 3) { music.key = null; musicPlay(key); }
-  });
-  el.addEventListener('ended', () => musicDrop(m));
+  // vangnet: mocht een nummer toch eindigen, dan meteen opnieuw beginnen
+  el.addEventListener('ended', () => { if (m === music.cur && !music.paused) { el.currentTime = 0; el.play().catch(() => {}); } });
+  music.pool[key] = m;
+  return m;
+}
+function musicUnlock() {
+  if (!musicOn) return;
+  Object.keys(TRACKS).forEach(k => { const m = musicEl(k); if (m === music.cur) return; try { const p = m.el.play(); if (p) p.then(() => { if (m !== music.cur) m.el.pause(); }).catch(() => {}); } catch (e) {} });
+}
+function musicPlay(key) {
+  if (!musicOn || !key || (music.cur && music.cur.key === key)) return;
+  const m = musicEl(key);
   if (music.cur) musicFade(music.cur, 2.5);
-  music.cur = m; music.all.push(m);
-  if (!music.paused) el.play().catch(() => {});
+  clearTimeout(m.stopT);
+  try { m.el.currentTime = 0; } catch (e) {}
+  music.cur = m; music.key = key;
+  if (!music.paused) m.el.play().catch(() => {});
   setGain(m, MUSIC_VOL * music.duck, 2.5);
 }
-function musicFade(m, secs) { setGain(m, 0, secs); setTimeout(() => musicDrop(m), secs * 1000 + 200); }
-function musicDrop(m) { try { m.el.pause(); m.el.removeAttribute('src'); m.el.load(); } catch (e) {} music.all = music.all.filter(x => x !== m); if (music.cur === m) { music.cur = null; music.key = null; } }
+function musicFade(m, secs) { setGain(m, 0, secs); clearTimeout(m.stopT); m.stopT = setTimeout(() => { if (m !== music.cur) { try { m.el.pause(); } catch (e) {} } }, secs * 1000 + 200); }
 function musicDuck(on) { music.duck = on ? DUCK : 1; if (music.cur) setGain(music.cur, MUSIC_VOL * music.duck, on ? 0.3 : 1.2); }
-function musicPause(p) { music.paused = p; music.all.forEach(m => { try { p ? m.el.pause() : m.el.play().catch(() => {}); } catch (e) {} }); }
-function musicStop() { music.all.slice().forEach(m => musicFade(m, 1.5)); music.cur = null; music.key = null; music.paused = false; }
+function musicPause(p) { music.paused = p; Object.values(music.pool).forEach(m => { try { if (p) m.el.pause(); else if (m === music.cur) m.el.play().catch(() => {}); } catch (e) {} }); }
+function musicStop() { const m = music.cur; music.cur = null; music.key = null; music.paused = false; if (m) musicFade(m, 1.5); }
 function setMusic(on) {
   musicOn = on; store.set('music', on);
   const mt = $('#music-toggle'); if (mt) mt.checked = on;
@@ -1527,6 +1536,7 @@ function startPlayer(w) {
   beep(660, 0.05); // ontgrendelt geluid na de klik
   keepAwake();
   stemPreload();
+  musicUnlock();
   const phases = [];
   const flat = w.parts.flatMap(p => p.steps.map(s => ({...s, part:p.label})));
   phases.push({type:'prep', dur:10, step:flat[0]});

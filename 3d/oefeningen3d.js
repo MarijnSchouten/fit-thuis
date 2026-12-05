@@ -299,8 +299,8 @@ export const EX3D = {
   heup: { smooth: true, dur: 4.8, view: 'quarter', keys: loop(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => {
     const t = i * Math.PI / 4, c = Math.cos(t), n = Math.sin(t);
     // handen op de heupen: ze gaan mee met het bekken
-    const dx = 0.11 * c, dz = 0.08 * n, hy = 0.93;
-    return mk(stance({ dx, dz, rx: -9 * n, rz: 9 * c, w: 0.07, low: 0.05 }), { spine: [6 * n, 0, -7 * c], spine1: [4 * n, 0, -5 * c],
+    const dx = 0.15 * c, dz = 0.11 * n, hy = 0.93;
+    return mk(stance({ dx, dz, rx: -12 * n, rz: 12 * c, w: 0.08, low: 0.065 }), { spine: [8 * n, 0, -9 * c], spine1: [5 * n, 0, -6 * c],
       hands: { l: [0.2 + dx * 0.9, hy - 0.012 * c, -0.01 + dz * 0.9], r: [-0.2 + dx * 0.9, hy + 0.012 * c, -0.01 + dz * 0.9], pole: [1, 0, -0.7] } });
   })) },
 

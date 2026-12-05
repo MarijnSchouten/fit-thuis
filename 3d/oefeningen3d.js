@@ -472,12 +472,12 @@ export const EX3D = {
     }).concat([[1, null]]).map(([u, p], i, arr) => [u, p || arr[0][1]]);
   })() },
   // ---- aanvulling spiergroepen (dec 2026)
-  // zijplank op de rechteronderarm (elleboog onder de schouder), voeten op elkaar; het bekken zakt iets en komt weer omhoog tot het lichaam recht is
-  zijplank: { dur: 4, props: ['mat-side'], view: 'front', keys: (() => {
-    const B = (rz, sag) => mk({ root: [0, 0, rz], spine: [0, 0, -sag], spine1: [0, 0, -sag], neck: [0, 0, -12], head: [0, 0, -6],
-      rArm: [0, 0, -(rz - 2 * sag)], rFore: [-90, 0, 0], rHand: [0, 0, 0], lArm: [10, 0, 30], lFore: [-60, 0, -110], lHand: [0, 0, 0],
-      sym: { Thigh: [0, 0, 0], Foot: [10, 0, 0] } });
-    return rep(B(78, 0), B(84, 5), 0.15);
+  // zijplank op de rechteronderarm (elleboog onder de schouder), voeten op elkaar op de grond; stil vasthouden, alleen rustig ademen
+  zijplank: { dur: 4, zoom: 1.2, props: ['mat-side'], view: 'front', keys: (() => {
+    const B = br => mk({ root: [0, 0, 74.5], neck: [0, 0, -12], head: [0, 0, -6], spine2: [-br, 0, 0],
+      rArm: [0, 0, -74.5], rFore: [-90, 0, 0], rHand: [0, 0, 0], lArm: [10, 0, 30], lFore: [-60, 0, -110], lHand: [0, 0, 0],
+      sym: { Thigh: [0, 0, -4], Foot: [10, 0, 0] } });
+    return [[0, B(0)], [0.45, B(1)], [1, B(0)]];
   })() },
   // rugstrekken op de buik: armen gestrekt boven het hoofd; borst, armen en benen komen tegelijk een stukje los van de mat
   rugstrek: { dur: 4, props: ['mat'], view: 'side', keys: (() => {
@@ -485,10 +485,10 @@ export const EX3D = {
       sym: { Arm: [-172 + lift * 0.4, 0, 14], Fore: [-4, 0, 0], Hand: [0, 0, 0], Thigh: [leg, 0, 4], Calf: [3, 0, 0], Foot: [50, 0, 0] } });
     return rep(A(0, 0), A(34, 18), 0.15);
   })() },
-  // op de rechterzij liggen, hoofd op de gestrekte arm; het bovenste been staat gebogen voor het lichaam, het onderste gestrekte been gaat omhoog
+  // op de rechterzij liggen, hoofd op de gestrekte arm (arm ligt op de mat); het bovenste been staat gebogen voor het lichaam, het onderste gestrekte been gaat omhoog
   binnenbeen: { dur: 3.6, props: ['mat-side'], view: 'high', keys: (() => {
-    const B = up => mk({ root: [0, 0, 90], neck: [0, 0, -10], rArm: [0, 0, -170], rFore: [0, 0, 0], lArm: [-70, 0, -10], lFore: [-20, 0, 0], lHand: [-60, 0, 0],
-      lThigh: [-75, 0, 0], lCalf: [80, 0, 0], rThigh: [0, 0, up], rCalf: [2, 0, 0], rFoot: [10, 0, 0] });
+    const B = up => mk({ root: [0, 0, 90], spine: [0, 0, -6], spine1: [0, 0, -6], neck: [0, 0, 14], head: [0, 0, 12], rArm: [0, 0, -140], rFore: [0, 0, 0],
+      lArm: [-70, 0, -10], lFore: [-20, 0, 0], lHand: [-60, 0, 0], lThigh: [-75, 0, 0], lCalf: [80, 0, 0], rThigh: [0, 0, up], rCalf: [2, 0, 0], rFoot: [10, 0, 0] });
     return rep(B(0), B(24));
   })() },
   // heupbuigerrek staand: grote pas, achterste hiel los; bekken kantelt en schuift naar voren, arm aan de kant van het achterste been omhoog
@@ -511,12 +511,13 @@ export const EX3D = {
     const u = i / 24, r = Math.max(-1, Math.min(1, 1.35 * Math.sin(2 * Math.PI * u)));
     return mk({ pos: [0, -0.385, 0], feet: { l: [0.03, 0.4], r: [-0.03, 0.4] }, sym: { Arm: [-30, 0, 12], Fore: [-115, 0, -55], Hand: [0, 0, 0] } }, sp(0, 18 * r, 0), { neck: [0, 14 * r, 0], head: [0, 8 * r, 0] });
   })) },
-  // binnenbeenrek: wijde stand, voeten iets naar buiten; door één knie zakken en naar die kant schuiven, het andere been gestrekt; handen op de bovenbenen
+  // binnenbeenrek: wijde stand, voeten iets naar buiten, handen op de bovenbenen; door één knie zakken en naar die kant schuiven, het andere been gestrekt
   binnenbeenrek: { dur: 6, view: 'front', floor: false, keys: (() => {
     const w = 0.3, feet = { feet: { l: [w, 0, 0, 0, 14], r: [-w, 0, 0, 0, -14] } };
-    const at = (dx, low, lean) => mk(feet, { pos: [dx, -low, 0], root: [lean, 0, 0], neck: [-lean * 0.8, 0, 0], spine: [0, 0, -dx * 20],
-      hands: { l: [0.2 + dx * 0.9, 0.62 - low * 0.9, 0.08], r: [-0.2 + dx * 0.9, 0.62 - low * 0.9, 0.08], pole: [0.8, -0.2, -0.6] } });
-    return alt(at(0, 0.08, 6), at(0.25, 0.27, 16), at(-0.25, 0.27, 16));
+    // handen rusten zichtbaar op de voorkant van de bovenbenen, net boven de knieën
+    const at = (dx, low, lean) => mk(feet, { pos: [dx, -low, 0], root: [lean, 0, 0], neck: [-lean * 0.8, 0, 0], spine: [0, 0, -dx * 20], palmDown: 0.6,
+      hands: { l: [w * 0.55 + dx * 0.5 + (dx > 0 ? 0.04 : 0), 0.56 - low * 0.75, 0.13 + (dx > 0 ? 0.03 : 0)], r: [-w * 0.55 + dx * 0.5 - (dx < 0 ? 0.04 : 0), 0.56 - low * 0.75, 0.13 + (dx < 0 ? 0.03 : 0)], pole: [0.9, 0, -0.4] } });
+    return alt(at(0, 0.08, 4), at(0.25, 0.27, 10), at(-0.25, 0.27, 10));
   })() },
   // enkels en polsen draaien, zittend: één voet net van de grond maakt cirkels, tegelijk draaien beide handen rondjes; halverwege de andere voet
   enkelpols: { smooth: true, dur: 8, props: ['chair-seat'], view: 'quarter', floor: false, keys: (() => {

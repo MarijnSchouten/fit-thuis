@@ -165,7 +165,7 @@ export const EX3D = {
 
   // bruggetje: schouders en voeten blijven op de mat (voeten plat, hakken op de mat), het bekken gaat omhoog
   brug: { dur: 4, props: ['mat'], view: 'side', floor: false, keys: (() => {
-    const F = { feet: { l: [-0.005, 0.405, 0.014], r: [0.005, 0.405, 0.014] } }, A = s({ Arm: [0, 0, 12] });
+    const F = { feet: { l: [-0.005, 0.47, 0.014], r: [0.005, 0.47, 0.014] } }, A = s({ Arm: [0, 0, 12] });
     return rep(mk(BACK, A, F, { pos: [0, -0.737, 0] }),
       mk({ root: [-125, 0, 0], spine: [10, 0, 0], spine1: [10, 0, 0], spine2: [10, 0, 0], pos: [0, -0.571, -0.03] }, A, F));
   })() },

@@ -480,8 +480,8 @@ export const EX3D = {
     const F = { pos: [0, -0.04, 0], feet: { l: [0.02, 0.12], r: [-0.02, -0.1, 0, 0, -10] } }, pole = [0.7, -1, -0.3];
     const guard = { l: [0.11, 1.4, 0.2], r: [-0.11, 1.38, 0.16], pole };
     const g = mk(F, { hands: guard, neck: [-4, 0, 0] });
-    const pl = mk(F, { hands: { ...guard, l: [0.05, 1.36, 0.48] }, ...sp(0, -10, 0), neck: [-4, 10, 0] });
-    const pr = mk(F, { hands: { ...guard, r: [-0.05, 1.35, 0.48] }, ...sp(0, 12, 0), neck: [-4, -12, 0] });
+    const pl = mk(F, { hands: { ...guard, l: [0.0, 1.38, 0.9] }, ...sp(0, -14, 0), neck: [-4, 14, 0] });
+    const pr = mk(F, { hands: { ...guard, r: [0.0, 1.37, 0.9] }, ...sp(0, 16, 0), neck: [-4, -16, 0] });
     return [[0, g], [0.1, g], [0.22, pl], [0.3, pl], [0.45, g], [0.6, g], [0.72, pr], [0.8, pr], [0.95, g], [1, g]];
   })() }
 };

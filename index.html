@@ -1094,8 +1094,15 @@ const DAYSHORT = ['zo','ma','di','wo','do','vr','za'];
 /* ---------- Opslag (per apparaat; synchronisatie volgt in stap 4) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem('fit60.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) {
+    if (k === 'profile' && v && !syncing) v.updated = Date.now();
+    try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); } catch (e) {}
+    if (SYNC_KEYS.includes(k) && !syncing) syncSoon();
+  }
 };
+// Deze gegevens gaan mee naar andere apparaten (zie Synchroniseren).
+const SYNC_KEYS = ['profile', 'history', 'usage', 'deleted', 'weekgoal', 'health', 'remind', 'stem'];
+let syncing = false;
 const EXAMPLE = {name:'', example:true, levels:{kracht:2, conditie:2, balans:2, souplesse:2}, bonus:{kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog:{}};
 let profile = store.get('profile', null);
 let history = store.get('history', []);
@@ -1499,7 +1506,8 @@ function renderProfile() {
         <button class="btn-primary" type="submit">Opslaan</button>
         <button class="btn-secondary" type="button" id="pf-cancel">Terug</button>
       </div>
-    </form>`;
+    </form>${syncCard()}`;
+  wireSyncCard(renderProfile);
   $('#pf-cancel').onclick = renderHome;
   $('#pf').querySelectorAll('input[name="stem"]').forEach(r => r.onchange = () => { store.set('stem', r.value); hush(); const w = voiceOn; voiceOn = true; ctx(); stemPreload(); say([S.aan]); voiceOn = w; });
   $('#pf').addEventListener('submit', ev => {
@@ -1969,7 +1977,7 @@ function renderProgress(keep) {
     profile.weight = String(kg); store.set('profile', profile); renderProgress();
   };
   view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (b.dataset.sure) { history.splice(Number(b.dataset.del), 1); store.set('history', history); renderProgress(); }
+    if (b.dataset.sure) { const gone = history.splice(Number(b.dataset.del), 1)[0]; if (gone) { const del = store.get('deleted', []); del.push(histSig(gone)); store.set('deleted', del.slice(-500)); } store.set('history', history); renderProgress(); }
     else { b.dataset.sure = '1'; b.textContent = 'Zeker weten?'; b.classList.add('warn'); }
   });
   if ($('#more')) $('#more').onclick = () => { histShow += 20; const y = scrollY; renderProgress(true); scrollTo(0, y); };
@@ -2000,30 +2008,125 @@ function exportData() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.')) data[k.slice(6)] = store.get(k.slice(6), null);
+    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.') && !['fit60.session', 'fit60.syncError', 'fit60.resume'].includes(k)) data[k.slice(6)] = store.get(k.slice(6), null);
   }
   download(`fit-thuis-back-up-${dayKey(new Date())}.json`, JSON.stringify({app: 'fit-thuis', version: 1, exported: new Date().toISOString(), data}, null, 1), 'application/json');
   store.set('lastBackup', dayKey(new Date()));
+}
+/* ---------- Synchroniseren tussen apparaten (Supabase) ----------
+   Inloggen met een code per e-mail. Alle gegevens staan in één rij per gebruiker (tabel fit_data),
+   afgeschermd zodat alleen jij je eigen rij kunt lezen en schrijven. */
+const SUPA_URL = '';   // bv. https://xxxx.supabase.co
+const SUPA_KEY = '';   // publishable/anon key (mag openbaar)
+const syncOn = () => !!(SUPA_URL && SUPA_KEY);
+let syncTimer = null, syncBusy = false, syncAgain = false;
+async function supa(path, opts = {}, auth = true) {
+  const headers = { apikey: SUPA_KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (auth) { const t = await syncToken(); if (!t) throw new Error('niet ingelogd'); headers.Authorization = 'Bearer ' + t; }
+  const r = await fetch(SUPA_URL + path, { cache: 'no-store', ...opts, headers });
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) {}
+  if (!r.ok) throw new Error((j && (j.msg || j.message || j.error_description || j.error)) || ('fout ' + r.status));
+  return j;
+}
+function syncSession() { return store.get('session', null); }
+async function syncToken() {
+  const ses = syncSession(); if (!ses) return null;
+  if (ses.expires_at && Date.now() / 1000 < ses.expires_at - 60) return ses.access_token;
+  try {
+    const j = await supa('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: ses.refresh_token }) }, false);
+    syncSaveSession(j); return j.access_token;
+  } catch (e) { if (/invalid|not found|revoked/i.test(e.message)) store.set('session', null); return null; }
+}
+function syncSaveSession(j) { store.set('session', { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || (syncSession() || {}).email, id: (j.user && j.user.id) || (syncSession() || {}).id }); }
+async function syncSendCode(email) { await supa('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); }
+async function syncVerify(email, token) {
+  const j = await supa('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email, token }) }, false);
+  syncSaveSession(j); await syncNow();
+}
+function syncLocal() { const d = {}; SYNC_KEYS.forEach(k => { const v = store.get(k, null); if (v != null) d[k] = v; }); return d; }
+async function syncNow() {
+  if (!syncOn() || !syncSession()) return false;
+  if (syncBusy) { syncAgain = true; return false; }
+  syncBusy = true;
+  try {
+    const rows = await supa('/rest/v1/fit_data?select=data');
+    syncing = true;
+    let r = { added: 0, profileTaken: false };
+    try { if (rows && rows[0] && rows[0].data) r = mergeData(rows[0].data); } finally { syncing = false; }
+    const ses = syncSession();
+    await supa('/rest/v1/fit_data?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: ses.id, data: syncLocal(), updated_at: new Date().toISOString() }) });
+    store.set('lastSync', Date.now());
+    if ((r.added || r.profileTaken) && !player && typeof onSynced === 'function') onSynced();
+    return true;
+  } catch (e) { store.set('syncError', String(e.message || e)); return false; }
+  finally { syncBusy = false; if (syncAgain) { syncAgain = false; syncSoon(); } }
+}
+function syncSoon() { if (!syncOn() || !syncSession()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 2000); }
+function syncLogout() { store.set('session', null); store.set('lastSync', null); }
+// Na binnengekomen gegevens het huidige scherm verversen (niet tijdens een training).
+function onSynced() { if (view.querySelector('#pf')) return; if (view.querySelector('#data')) renderProgress(true); else if (view.querySelector('#start')) renderHome(); }
+function syncCard() {
+  if (!syncOn()) return '';
+  const ses = syncSession(), last = store.get('lastSync', null);
+  return `<div class="card" id="sync"><h2>Synchroniseren tussen apparaten</h2>${ses ? `
+    <p>Ingelogd als <b>${esc(ses.email || '')}</b>. Je profiel en trainingen worden automatisch bijgewerkt op al je apparaten.</p>
+    <p class="muted">${last ? 'Laatst gesynchroniseerd: ' + new Date(last).toLocaleString('nl-NL', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'Nog niet gesynchroniseerd.'}</p>
+    <p id="sync-msg" class="note" hidden></p>
+    <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button></div>` : `
+    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een code per e-mail; een wachtwoord is niet nodig.</p>
+    <div class="field"><label for="sync-email">E-mailadres</label><input type="email" id="sync-email" autocomplete="email" inputmode="email" value="${esc(store.get('syncEmail', ''))}"></div>
+    <div class="field" id="sync-code-f" hidden><label for="sync-code">Code uit de e-mail</label><input type="text" id="sync-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+    <p id="sync-msg" class="note" hidden></p>
+    <div class="row"><button class="btn-primary" type="button" id="sync-send">Stuur code</button><button class="btn-primary" type="button" id="sync-go" hidden>Inloggen</button></div>`}</div>`;
+}
+function wireSyncCard(rerender) {
+  const box = $('#sync'); if (!box) return;
+  const msg = t => { const m = $('#sync-msg'); m.hidden = !t; m.textContent = t || ''; };
+  if ($('#sync-now')) $('#sync-now').onclick = async () => { msg('Bezig…'); const ok = await syncNow(); if (ok) rerender(); else msg('Synchroniseren lukte niet: ' + store.get('syncError', 'onbekende fout') + '. Controleer je internetverbinding.'); };
+  if ($('#sync-out')) $('#sync-out').onclick = () => { syncLogout(); rerender(); };
+  if ($('#sync-send')) $('#sync-send').onclick = async () => {
+    const email = $('#sync-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Vul een geldig e-mailadres in.');
+    store.set('syncEmail', email); msg('Code versturen…');
+    try { await syncSendCode(email); msg('Er is een code naar ' + email + ' gestuurd. Vul hem hieronder in.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
+    catch (e) { msg('Versturen lukte niet: ' + e.message); }
+  };
+  if ($('#sync-go')) $('#sync-go').onclick = async () => {
+    const code = $('#sync-code').value.replace(/\D/g, ''); if (code.length < 6) return msg('Vul de code uit de e-mail in.');
+    msg('Inloggen…');
+    try { await syncVerify(store.get('syncEmail', ''), code); profile = store.get('profile', null); history = store.get('history', []); rerender(); }
+    catch (e) { msg('Inloggen lukte niet: ' + e.message + '. Vraag eventueel een nieuwe code aan.'); }
+  };
+}
+const histSig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
+// Voegt gegevens van een back-up of van een ander apparaat samen met wat hier staat. Niets gaat verloren:
+// trainingen worden samengevoegd (behalve verwijderde), van het profiel wint de nieuwste versie.
+function mergeData(d) {
+  const del = new Set((store.get('deleted', [])).concat(d.deleted || []));
+  const have = new Set(history.map(histSig));
+  const add = (d.history || []).filter(h => h && h.date && !have.has(histSig(h)) && !del.has(histSig(h)));
+  history = history.concat(add).filter(h => !del.has(histSig(h))).sort((a, b) => (a.date + (a.t || '')).localeCompare(b.date + (b.t || '')));
+  store.set('history', history);
+  store.set('deleted', [...del].slice(-500));
+  Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
+  let profileTaken = false;
+  if (d.profile && (!profile || (d.profile.updated || 0) > (profile.updated || 0))) {
+    const mine = profile; profile = d.profile; profileTaken = true;
+    if (mine) { profile.weights = mine.weights; profile.levelLog = mine.levelLog; }
+  }
+  if (d.profile && profile) {
+    const ws = {}; (profile.weights || []).concat(d.profile.weights || []).forEach(w => ws[w.date] = w); profile.weights = Object.values(ws).sort((a, b) => a.date.localeCompare(b.date));
+    const ls = {}; (profile.levelLog || []).concat(d.profile.levelLog || []).forEach(l => ls[l.date + l.k + l.from + l.to] = l); profile.levelLog = Object.values(ls).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  if (profile) { const was = syncing; syncing = true; localStorage.setItem('fit60.profile', JSON.stringify(profile)); syncing = was; }
+  ['weekgoal', 'health', 'remind', 'stem'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
+  return {added: add.length, profileTaken};
 }
 function importData(file) {
   const msg = $('#imp-msg');
   file.text().then(txt => {
     const j = JSON.parse(txt);
     if (!j || j.app !== 'fit-thuis' || !j.data) throw new Error('geen back-up');
-    const d = j.data, sig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
-    const have = new Set(history.map(sig));
-    const add = (d.history || []).filter(h => h && h.date && !have.has(sig(h)));
-    history = history.concat(add).sort((a, b) => (a.date + (a.t || '')).localeCompare(b.date + (b.t || '')));
-    store.set('history', history);
-    Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
-    let pmsg = '';
-    if (d.profile && !profile) { profile = d.profile; pmsg = ' Profiel overgenomen.'; }
-    else if (d.profile && profile) {
-      const ws = {}; (profile.weights || []).concat(d.profile.weights || []).forEach(w => ws[w.date] = w); profile.weights = Object.values(ws).sort((a, b) => a.date.localeCompare(b.date));
-      const ls = {}; (profile.levelLog || []).concat(d.profile.levelLog || []).forEach(l => ls[l.date + l.k + l.from + l.to] = l); profile.levelLog = Object.values(ls).sort((a, b) => a.date.localeCompare(b.date));
-    }
-    if (profile) store.set('profile', profile);
-    ['weekgoal', 'health', 'remind'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
+    const r = mergeData(j.data), add = {length: r.added}, pmsg = r.profileTaken ? ' Profiel overgenomen.' : '';
     renderProgress();
     const m = $('#imp-msg'); m.hidden = false; m.textContent = `Back-up ingelezen: ${add.length} training${add.length === 1 ? '' : 'en'} toegevoegd.${pmsg}`;
     $('#data').scrollIntoView({block: 'start'});
@@ -2059,12 +2162,14 @@ $('#nav-profile').onclick = renderProfile;
 $('#nav-progress').onclick = renderProgress;
 $('.brand').style.cursor = 'pointer'; $('.brand').onclick = renderHome;
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !player) syncNow();
   if (!player) return;
   if (document.visibilityState === 'visible') keepAwake();
   else { if (!player.paused) togglePause(); saveResume(); } // app verlaten: pauzeren en bewaren
 });
 window.addEventListener('pagehide', saveResume);
 renderHome();
+syncNow();
 // Offline gebruik en installeren op het beginscherm
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

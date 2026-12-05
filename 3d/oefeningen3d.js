@@ -302,9 +302,13 @@ export const EX3D = {
     mk({ root: [8, 0, 0], pos: [0, -0.03, 0.02], feet: { l: [0, 0.3], r: [0, -0.32] } }, s({ Arm: [-82, 0, 6], Fore: [-12, 0, 0], Hand: [-70, 0, 0] })),
     mk({ root: [14, 0, 0], pos: [0, -0.07, 0.1], feet: { l: [0, 0.3], r: [0, -0.32] } }, s({ Arm: [-56, 0, 6], Fore: [-82, 0, 0], Hand: [-50, 0, 0] })), 0.08) },
 
-  bovenbeen: { dur: 5, view: 'side', keys: rep(
-    mk({ rArm: [0, 0, -12], feet: { r: [0, 0] } }),
-    mk({ feet: { r: [0, 0] }, rArm: [-10, 0, -35], rFore: [-10, 0, 0], lThigh: [6, 0, 0], lCalf: [150, 0, 0], lFoot: [40, 0, 0], lArm: [18, 0, -20], lFore: [-5, 0, 0] }), 0.08) },
+  // staand been en bekken staan stil; de knie buigt eerst (voet komt recht omhoog, niet over de vloer), dan pakt de hand de enkel
+  bovenbeen: { dur: 5.4, view: 'side', floor: false, keys: (() => {
+    const B = { pos: [0, -0.005, 0], feet: { r: [0, 0] } };
+    const a = mk(B, { rArm: [0, 0, -12] }), m = mk(B, { rArm: [-6, 0, -25], lThigh: [-14, 0, 0], lCalf: [95, 0, 0], lFoot: [15, 0, 0], lArm: [10, 0, -10] });
+    const b = mk(B, { rArm: [-10, 0, -35], rFore: [-10, 0, 0], lThigh: [6, 0, 0], lCalf: [150, 0, 0], lFoot: [40, 0, 0], lArm: [18, 0, -20], lFore: [-5, 0, 0] });
+    return [[0, a], [0.08, a], [0.24, m], [0.38, b], [0.62, b], [0.76, m], [0.92, a], [1, a]];
+  })() },
 
   borst: { dur: 4.4, view: 'side', keys: rep(
     mk(),

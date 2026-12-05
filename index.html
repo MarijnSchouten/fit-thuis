@@ -1560,7 +1560,7 @@ function enterPhase(i) {
     // eindsignaal in plaats van "Rust", daarna de aankondiging van de volgende oefening
     if (sayLater) { clearTimeout(sayLater); sayLater = null; }
     hush(); endChime();
-    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say((ph.label ? [sLabel(ph.label)] : []).concat([S.hierna, sOef(e)]), false); }, 800);
+    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say((ph.label ? [sLabel(ph.label)] : []).concat([sOef(e)]), false); }, 800);
   }
 }
 

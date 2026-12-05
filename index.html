@@ -1251,10 +1251,59 @@ function loadVoices() {
 }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 let sayLater = null;
-function say(t, interrupt = true) {
-  if (!voiceOn || !('speechSynthesis' in window)) return;
+/* Stem: eigen opnames (map stem/, lijst in stem/stem.json) met de browserstem als terugval.
+   Een zin bestaat uit stukjes [bestand, tekst]; ontbreekt er één opname, dan spreekt de browser de hele zin uit. */
+let STEM = new Set();
+fetch('stem/stem.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : []).then(a => { STEM = new Set(a); }).catch(() => {});
+const stemBuf = {};
+let stemSeq = 0, stemSrc = null, stemChain = Promise.resolve();
+function stemLoad(f) {
+  if (!stemBuf[f]) stemBuf[f] = fetch('stem/' + f + '.mp3').then(r => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); })
+    .then(b => new Promise((res, rej) => ctx().decodeAudioData(b, res, rej))).catch(() => { delete stemBuf[f]; return null; });
+  return stemBuf[f];
+}
+function stemPreload() { STEM.forEach(f => stemLoad(f)); }
+async function stemPlay(files, seq) {
+  const bufs = await Promise.all(files.map(stemLoad));
+  if (seq !== stemSeq) return true;
+  if (bufs.some(b => !b)) return false;
+  musicDuck(true);
+  for (const b of bufs) {
+    if (seq !== stemSeq) return true;
+    await new Promise(res => { const s = audioCtx.createBufferSource(); s.buffer = b; s.connect(audioCtx.destination); s.onended = res; stemSrc = s; s.start(audioCtx.currentTime + 0.04); });
+  }
+  if (seq === stemSeq) { stemSrc = null; musicDuck(false); }
+  return true;
+}
+function hush() { stemSeq++; stemChain = Promise.resolve(); if (stemSrc) { try { stemSrc.stop(); } catch (e) {} stemSrc = null; } try { speechSynthesis.cancel(); } catch (e) {} }
+function speakTTS(t) {
+  if (!('speechSynthesis' in window)) return;
+  try { const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 0.95; u.onstart = () => musicDuck(true); u.onend = u.onerror = () => { if (!speechSynthesis.speaking) musicDuck(false); }; speechSynthesis.speak(u); } catch (e) {}
+}
+function say(parts, interrupt = true) {
+  if (!voiceOn) return;
+  if (typeof parts === 'string') parts = [[null, parts]];
   if (interrupt && sayLater) { clearTimeout(sayLater); sayLater = null; }
-  try { if (interrupt) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 0.95; u.onstart = () => musicDuck(true); u.onend = u.onerror = () => { if (!speechSynthesis.speaking) musicDuck(false); }; speechSynthesis.speak(u); } catch (e) {}
+  if (interrupt) hush();
+  const text = parts.map(p => p[1]).join(' '), files = parts.map(p => p[0]);
+  if (files.every(f => f && STEM.has(f)) && ctx()) {
+    const seq = stemSeq;
+    stemChain = stemChain.then(() => stemPlay(files, seq)).then(ok => { if (!ok && seq === stemSeq) speakTTS(text); });
+  } else speakTTS(text);
+}
+const S = {
+  aan: ['vast-spraak-aan', 'Spraak staat aan.'], klaarmaken: ['vast-maak-klaar', 'Maak je klaar. De eerste oefening:'],
+  rust: ['vast-rust', 'Rust.'], hierna: ['vast-hierna', 'Hierna:'], tien: ['vast-nog-tien', 'Nog tien seconden.'],
+  wissel: ['vast-wissel', 'Wissel van kant.'], verder: ['vast-verder', 'Verder.'], klaar: ['vast-klaar', 'Goed gedaan! De training is klaar.']
+};
+const AANM = [['aanm-1', 'Goed bezig!'], ['aanm-2', 'Halverwege. Hou vol!'], ['aanm-3', 'Mooi zo, ga zo door.'], ['aanm-4', 'Je doet het hartstikke goed.']];
+const sOef = e => ['oef-' + e.id, e.n + '.'];
+const sSec = n => ['sec-' + n, n + ' seconden.'];
+function sLabel(l) {
+  if (l === 'Even pauze. Drink wat water.') return ['vast-pauze-water', l];
+  const m = l.match(/^Kern, ronde (\d+) van (\d+)$/);
+  const f = m ? `deel-kern-${m[1]}-van-${m[2]}` : 'deel-' + l.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return [f, /[.!?]$/.test(l) ? l : l + '.'];
 }
 function beep(freq = 880, len = 0.15) {
   try {
@@ -1459,7 +1508,7 @@ function stopPlayer() {
   if (player) { clearInterval(player.timer); stopAnim(); player = null; }
   document.body.classList.remove('training');
   musicStop();
-  try { speechSynthesis.cancel(); } catch (e) {}
+  hush();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
 async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -1468,6 +1517,7 @@ function startPlayer(w) {
   stopPlayer();
   beep(660, 0.05); // ontgrendelt geluid na de klik
   keepAwake();
+  stemPreload();
   const phases = [];
   const flat = w.parts.flatMap(p => p.steps.map(s => ({...s, part:p.label})));
   phases.push({type:'prep', dur:10, step:flat[0]});
@@ -1489,12 +1539,12 @@ function enterPhase(i) {
   musicPause(false); musicPlay(trackFor(ph.step));
   drawPlayer();
   const e = ph.step.ex, L = lvl(e.c);
-  if (ph.type === 'prep') say(`Maak je klaar. We beginnen met ${e.n}.`);
-  else if (ph.type === 'work') { beep(990, 0.25); say(`${e.n}. ${ph.dur} seconden.`); }
+  if (ph.type === 'prep') say([S.klaarmaken, sOef(e)]);
+  else if (ph.type === 'work') { beep(990, 0.25); say([sOef(e), sSec(ph.dur)]); }
   else {
     // korte stilte tussen "Rust" en de aankondiging van de volgende oefening
-    say('Rust.');
-    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say(`${ph.label ? ph.label + ' ' : ''}Hierna: ${e.n}.`, false); }, 2000);
+    say([S.rust]);
+    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say((ph.label ? [sLabel(ph.label)] : []).concat([S.hierna, sOef(e)]), false); }, 2000);
   }
 }
 
@@ -1504,8 +1554,9 @@ function tick() {
   const msLeft = player.end - Date.now();
   const left = Math.max(0, Math.ceil(msLeft / 1000));
   if (ph.type === 'work') {
-    if (left === 10 && ph.dur >= 25 && !player.said[10]) { player.said[10] = 1; say('Nog tien seconden'); }
-    if (ph.step.ex.side && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say('Wissel van kant'); }
+    if (left === 10 && ph.dur >= 25 && !player.said[10]) { player.said[10] = 1; say([S.tien]); }
+    if (ph.step.ex.side && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say([S.wissel]); }
+    else if (!ph.step.ex.side && ph.dur >= 40 && ['kracht', 'conditie'].includes(CATKEY[ph.step.ex.c]) && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say([AANM[Math.floor(Math.random() * AANM.length)]]); }
   }
   if (left <= 3 && left >= 1 && !player.said['b' + left]) { player.said['b' + left] = 1; beep(left === 1 ? 740 : 620, 0.12); }
   updateTimer(left, ph.dur);
@@ -1535,7 +1586,7 @@ function drawPlayer() {
       <div class="bar"><span style="width:${(doneCount / totalWork) * 100}%"></span></div>
       <div class="pl-title"><span class="chip c-${k}">${CATNAME[k]}</span><h1 aria-live="polite">${esc(title)}</h1></div>
       ${ph.type !== 'work' ? `<p class="pl-next-up">${ph.label ? esc(ph.label) + ' · ' : ''}Hierna: <b>${esc(e.n)}</b></p>` : ''}`;
-  $('#t-voice').onclick = () => { voiceOn = !voiceOn; store.set('voice', voiceOn); const vt = $('#voice-toggle'); if (vt) vt.checked = voiceOn; if (!voiceOn) { try { speechSynthesis.cancel(); } catch (x) {} } $('#t-voice').setAttribute('aria-pressed', String(voiceOn)); };
+  $('#t-voice').onclick = () => { voiceOn = !voiceOn; store.set('voice', voiceOn); const vt = $('#voice-toggle'); if (vt) vt.checked = voiceOn; if (!voiceOn) hush(); $('#t-voice').setAttribute('aria-pressed', String(voiceOn)); };
   $('#t-music').onclick = () => { setMusic(!musicOn); $('#t-music').setAttribute('aria-pressed', String(musicOn)); };
   setAnim(e);
   $('#ph-bottom').innerHTML = `
@@ -1567,8 +1618,8 @@ function updateTimer(left, dur) {
 }
 function togglePause() {
   if (!player) return;
-  if (player.paused) { player.end = Date.now() + player.remaining; player.paused = false; say('Verder'); }
-  else { player.remaining = player.end - Date.now(); player.paused = true; try { speechSynthesis.cancel(); } catch (e) {} }
+  if (player.paused) { player.end = Date.now() + player.remaining; player.paused = false; say([S.verder]); }
+  else { player.remaining = player.end - Date.now(); player.paused = true; hush(); }
   if (player.anim) player.anim.setPaused(player.paused);
   musicPause(player.paused);
   $('#p-pause').textContent = player.paused ? 'Verder' : 'Pauze';
@@ -1585,7 +1636,7 @@ function finishWorkout(complete) {
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
   const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);
-  if (complete) say('Goed gedaan! De training is klaar.');
+  if (complete) say([S.klaar]);
   const usedIds = [...new Set(p.flat.map(s => s.ex.id))];
   player = null;
   let chosen = 0;
@@ -1945,7 +1996,7 @@ mt.checked = musicOn;
 mt.onchange = () => setMusic(mt.checked);
 const vt = $('#voice-toggle');
 vt.checked = voiceOn;
-vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voiceOn) say('Spraak staat aan'); };
+vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voiceOn) say([S.aan]); };
 $('#nav-profile').onclick = renderProfile;
 $('#nav-progress').onclick = renderProgress;
 $('.brand').style.cursor = 'pointer'; $('.brand').onclick = renderHome;

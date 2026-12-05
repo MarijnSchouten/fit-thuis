@@ -1251,18 +1251,21 @@ function loadVoices() {
 }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 let sayLater = null;
-/* Stem: eigen opnames (map stem/, lijst in stem/stem.json) met de browserstem als terugval.
+/* Stem: eigen opnames (map stem/man/ en stem/vrouw/, lijst in stem/stem.json) met de browserstem als terugval.
    Een zin bestaat uit stukjes [bestand, tekst]; ontbreekt er één opname, dan spreekt de browser de hele zin uit. */
-let STEM = new Set();
-fetch('stem/stem.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : []).then(a => { STEM = new Set(a); }).catch(() => {});
+let STEMS = {};
+fetch('stem/stem.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).then(o => { for (const k in o) STEMS[k] = new Set(o[k]); }).catch(() => {});
+const stemKind = () => { const k = store.get('stem', null); return k === 'man' || k === 'vrouw' ? k : figKind(); };
+const stemHas = f => !!(STEMS[stemKind()] && STEMS[stemKind()].has(f));
 const stemBuf = {};
 let stemSeq = 0, stemSrc = null, stemChain = Promise.resolve();
 function stemLoad(f) {
+  f = stemKind() + '/' + f;
   if (!stemBuf[f]) stemBuf[f] = fetch('stem/' + f + '.mp3').then(r => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); })
     .then(b => new Promise((res, rej) => ctx().decodeAudioData(b, res, rej))).catch(() => { delete stemBuf[f]; return null; });
   return stemBuf[f];
 }
-function stemPreload() { STEM.forEach(f => stemLoad(f)); }
+function stemPreload() { (STEMS[stemKind()] || []).forEach(f => stemLoad(f)); }
 async function stemPlay(files, seq) {
   const bufs = await Promise.all(files.map(stemLoad));
   if (seq !== stemSeq) return true;
@@ -1286,7 +1289,7 @@ function say(parts, interrupt = true) {
   if (interrupt && sayLater) { clearTimeout(sayLater); sayLater = null; }
   if (interrupt) hush();
   const text = parts.map(p => p[1]).join(' '), files = parts.map(p => p[0]);
-  if (files.every(f => f && STEM.has(f)) && ctx()) {
+  if (files.every(f => f && stemHas(f)) && ctx()) {
     const seq = stemSeq;
     stemChain = stemChain.then(() => stemPlay(files, seq)).then(ok => { if (!ok && seq === stemSeq) speakTTS(text); });
   } else speakTTS(text);
@@ -1462,6 +1465,7 @@ function renderProfile() {
       <fieldset><legend>Hoeveel diepe squats kun je achter elkaar zonder steun?</legend>${radios('squat', ['Minder dan 10, of alleen met steun', '10 tot 20', '20 tot 40', 'Meer dan 40', 'Ik kan ook op één been squatten'], a.squat)}</fieldset>
       <fieldset><legend>Hoe lang kun je op één been staan?</legend>${radios('leg', ['Korter dan 10 seconden', '10 tot 30 seconden', 'Een halve minuut of langer', 'Ook met mijn ogen dicht', 'Een halve minuut met mijn ogen dicht'], a.leg)}</fieldset>
       <fieldset><legend>Hoe ver kom je met gestrekte benen richting je tenen?</legend>${radios('flex', ['Tot mijn knieën', 'Tot mijn scheenbenen', 'Net tot mijn tenen', 'Vingers plat op de grond', 'Handpalmen plat op de grond'], a.flex)}</fieldset>
+      <fieldset><legend>Welke stem wil je horen?</legend><div class="choices">${[['vrouw','Een vrouwenstem'],['man','Een mannenstem']].map(([k, t]) => `<label><input type="radio" name="stem" value="${k}" ${stemKind() === k ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
       <fieldset><legend>Wie wil je zien in de animaties?</legend><div class="choices">${[['vrouw','Een vrouw'],['man','Een man']].map(([k, t]) => `<label><input type="radio" name="presenter" id="pres-${k}" value="${k}" ${(p.presenter || 'vrouw') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
       <fieldset><legend>Muziek tijdens de training</legend><div class="choices">${[['1','Aan'],['0','Uit']].map(([k, t]) => `<label><input type="radio" name="music" id="music-${k}" value="${k}" ${(musicOn ? '1' : '0') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <p class="muted" style="font-size:.92rem">Bij elk trainingsdeel speelt passende muziek. Tijdens gesproken aanwijzingen klinkt de muziek zachter.</p></fieldset>
@@ -1474,9 +1478,11 @@ function renderProfile() {
       </div>
     </form>`;
   $('#pf-cancel').onclick = renderHome;
+  $('#pf').querySelectorAll('input[name="stem"]').forEach(r => r.onchange = () => { store.set('stem', r.value); hush(); const w = voiceOn; voiceOn = true; ctx(); stemPreload(); say([S.aan]); voiceOn = w; });
   $('#pf').addEventListener('submit', ev => {
     ev.preventDefault();
     const f = ev.target;
+    const st = f.querySelector('input[name="stem"]:checked'); if (st) store.set('stem', st.value);
     const mr = f.querySelector('input[name="music"]:checked'); if (mr) setMusic(mr.value === '1'); const g = n => Number((f.querySelector(`input[name="${n}"]:checked`) || {}).value || 2);
     const goals = [...f.querySelectorAll('input[name="goals"]:checked')].map(x => x.value);
     const ans = {act:g('act'), run:g('run'), push:g('push'), squat:g('squat'), leg:g('leg'), flex:g('flex'), goals};

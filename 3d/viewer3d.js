@@ -18,8 +18,6 @@ export const MIXAMO = {
 export const CMU = {
   knieheffen: { view: 'quarter', inPlace: true },
   // armen gekruist voor de borst (geen leuning nodig), hoofd in het verlengde van de romp
-  stoel: { view: 'side', props: ['chair-seat'], propPhase: 0, pingpong: true, faceFront: true,
-    fix: { neck: [0, 0, 0], head: [0, 0, 0], sym: { Clav: [0, 0, 0], Arm: [-30, 0, 12], Fore: [-115, 0, -55], Hand: [0, 0, 0] } } },
   boksen: { view: 'quarter', inPlace: true, pingpong: true, fist: true, noYaw: true },
   marcheren: { view: 'side', inPlace: true },
   wandelen: { view: 'side', inPlace: true, noYaw: true, fix: { neck: [0, 0, 0], head: [0, 0, 0] }, damp: { Foot: 0.45, Toe0: 0.3, Spine: 0.4, Spine1: 0.4, Spine2: 0.4 } }
@@ -103,6 +101,9 @@ function makeProps(kind, P) {
     const c = chair(P.root.y - 0.13); c.position.set(0, 0, P.root.z - 0.08); g.add(c);
   } else if (kind === 'chair-behind') {
     const c = chair(handY - 0.03); c.position.set(0, 0, handZ - 0.19); g.add(c);
+  } else if (kind === 'chairback-front') {
+    // stoel voor de persoon, leuning naar de persoon toe; bovenkant leuning op handhoogte
+    const c = chair(0.46); c.position.set(0, 0, handZ + 0.21); c.scale.y = (handY - 0.05) / 0.92; g.add(c);
   } else if (kind === 'chairback-r') {
     const c = chair(0.46); c.rotation.y = Math.PI; c.position.set(P.rHand.x, 0, P.rHand.z + 0.2);
     c.scale.y = (P.rHand.y - 0.02) / 0.92; g.add(c);

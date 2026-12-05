@@ -131,18 +131,24 @@ function walkSeq(F0, ops, o = {}) {
 }
 
 export const EX3D = {
-  // armen ontspannen langs het lichaam, op de tenen en weer terug
-  kuit: { dur: 3.2, view: 'side', keys: rep(
-    mk(s({ Arm: [0, 0, 5], Fore: [-6, 0, 0] })),
-    mk(s({ Arm: [0, 0, 5], Fore: [-6, 0, 0], Foot: [38, 0, 0], Toe: [-38, 0, 0] }))) },
+  // armen ontspannen langs het lichaam; hielen omhoog, de tenen blijven op hun plek (voet draait om de bal van de voet)
+  kuit: { dur: 3.2, view: 'side', floor: false, keys: (() => {
+    const A = s({ Arm: [0, 0, 5], Fore: [-6, 0, 0] });
+    const down = mk(A, { pos: [0, -0.008, 0], feet: { l: [0, 0], r: [0, 0] } });
+    const up = mk(A, { pos: [0, 0.058, 0.035], feet: { l: [0, 0.086, 0.066, 38], r: [0, 0.086, 0.066, 38] }, sym: { Arm: [0, 0, 5], Fore: [-6, 0, 0], Toe: [-38, 0, 0] } });
+    return rep(down, up);
+  })() },
 
   zijbeen: { dur: 3.6, view: 'front', keys: rep(
     mk(s(HIPS)),
     mk(s(HIPS), { pos: [-0.06, 0, 0], root: [0, 0, 6], spine: [0, 0, 5], spine1: [0, 0, 4], neck: [0, 0, -7], head: [0, 0, -4], lThigh: [0, 0, 32], rThigh: [0, 0, -6], rFoot: [0, 0, 6], lFoot: [0, 0, -10] })) },
 
-  achterbeen: { dur: 3.6, props: ['counter'], view: 'side', keys: rep(
-    mk(s(COUNTER)),
-    mk(s(COUNTER), { pos: [0, 0, -0.07], root: [12, 0, 0], spine: [-4, 0, 0], rThigh: [-12, 0, 0], rFoot: [0, 0, 0], lThigh: [38, 0, 0], lCalf: [8, 0, 0], lFoot: [20, 0, 0] })) },
+  // been naar achter; handen houden de leuning van een stoel vast, het staande been blijft op zijn plek
+  achterbeen: { dur: 3.6, props: ['chairback-front'], view: 'side', floor: false, keys: (() => {
+    const H = { hands: { l: [0.19, 1.0, 0.25], r: [-0.19, 1.0, 0.25], pole: [0.5, -0.3, -1] } };
+    return rep(mk(H, { pos: [0, -0.012, 0], feet: { l: [0, 0], r: [0, 0] } }),
+      mk(H, { pos: [0, -0.02, -0.05], root: [12, 0, 0], spine: [-4, 0, 0], neck: [-6, 0, 0], feet: { r: [0, 0] }, lThigh: [38, 0, 0], lCalf: [8, 0, 0], lFoot: [20, 0, 0] }));
+  })() },
 
   uitval: { dur: 5, view: 'side', keys: rep(
     mk(s(HIPS)),
@@ -157,10 +163,12 @@ export const EX3D = {
     return { dur: w.t, keys: w.keys.map(([t, p]) => [t / w.t, p]) };
   })() },
 
-  brug: { dur: 4, props: ['mat'], view: 'side', keys: rep(
-    mk(BACK, s({ Thigh: [-50, 0, 4], Calf: [120, 0, 0], Foot: [5, 0, 0], Arm: [0, 0, 12] })),
-    mk({ root: [-125, 0, 0], spine: [10, 0, 0], spine1: [10, 0, 0], spine2: [10, 0, 0], pos: [0, 0, -0.03] },
-      s({ Thigh: [0, 0, 4], Calf: [110, 0, 0], Foot: [-20, 0, 0], Arm: [0, 0, 12] }))) },
+  // bruggetje: schouders en voeten blijven op de mat (voeten plat, hakken op de mat), het bekken gaat omhoog
+  brug: { dur: 4, props: ['mat'], view: 'side', floor: false, keys: (() => {
+    const F = { feet: { l: [-0.005, 0.405, 0.014], r: [0.005, 0.405, 0.014] } }, A = s({ Arm: [0, 0, 12] });
+    return rep(mk(BACK, A, F, { pos: [0, -0.737, 0] }),
+      mk({ root: [-125, 0, 0], spine: [10, 0, 0], spine1: [10, 0, 0], spine2: [10, 0, 0], pos: [0, -0.571, -0.03] }, A, F));
+  })() },
 
   druk: { dur: 3.6, view: 'front', bottles: true, keys: rep(
     mk(s({ Arm: [0, 0, 80], Fore: [0, 0, 95], Hand: [0, 0, 0], Clav: [0, 0, 6] })),
@@ -438,5 +446,16 @@ export const EX3D = {
     const out = mk(seat, { hands: { l: [0.085, 0.66, 0.165], r: [-0.085, 0.66, 0.165], pole: [1, -0.3, -0.6] }, head: [-2, 0, 0] });
     const inn = mk(seat, { hands: { l: [0.09, 0.665, 0.2], r: [-0.09, 0.665, 0.2], pole: [1, -0.3, -0.6] }, spine1: [-2, 0, 0], spine2: [-3, 0, 0], neck: [2, 0, 0], head: [-1, 0, 0], sym: { Clav: [0, 0, 2] } });
     return [[0, out], [0.4, inn], [1, out]];
+  })() },
+
+  // opstaan uit de stoel: armen gekruist, voeten blijven op hun plek; voorover leunen, omhoog duwen, rechtop staan (heen en terug)
+  stoel: { pingpong: true, dur: 2.6, props: ['chair-seat'], view: 'side', floor: false, keys: (() => {
+    const FZ = 0.36, F = { feet: { l: [0.13 - F0X + 0.01, FZ - F0Z], r: [-0.13 + F0X - 0.01, FZ - F0Z] } };
+    const A = { sym: { Arm: [-30, 0, 12], Fore: [-115, 0, -55], Hand: [0, 0, 0] } };
+    const sit = mk(A, F, { pos: [0, -0.385, 0] });
+    const lean = mk(A, F, { root: [36, 0, 0], neck: [-26, 0, 0], head: [-6, 0, 0], pos: [0, -0.37, 0.07] });
+    const lift = mk(A, F, { root: [32, 0, 0], neck: [-22, 0, 0], head: [-6, 0, 0], pos: [0, -0.26, 0.2] });
+    const stand = mk(A, F, { root: [2, 0, 0], pos: [0, -0.012, FZ - 0.02] });
+    return [[0, sit], [0.1, sit], [0.38, lean], [0.6, lift], [0.88, stand], [1, stand]];
   })() }
 };

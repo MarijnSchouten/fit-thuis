@@ -1,0 +1,90 @@
+﻿nr;bestandsnaam;tekst (precies zo inspreken);wanneer de app dit zegt
+1;vast-spraak-aan.mp3;Spraak staat aan.;Als je de stem aanzet
+2;vast-maak-klaar.mp3;Maak je klaar. De eerste oefening:;Begin van de training, gevolgd door de naam van de oefening
+3;vast-rust.mp3;Rust.;Begin van elke rustpauze
+4;vast-hierna.mp3;Hierna:;In de rust, gevolgd door de naam van de volgende oefening
+5;vast-pauze-water.mp3;Even pauze. Drink wat water.;Pauze tussen twee rondes
+6;vast-nog-tien.mp3;Nog tien seconden.;Tien seconden voor het einde van een oefening
+7;vast-wissel.mp3;Wissel van kant.;Halverwege oefeningen per kant
+8;vast-verder.mp3;Verder.;Na het hervatten van een pauze
+9;vast-klaar.mp3;Goed gedaan! De training is klaar.;Einde van de training
+10;aanm-1.mp3;Goed bezig!;Aanmoediging halverwege een oefening (willekeurig gekozen)
+11;aanm-2.mp3;Halverwege. Hou vol!;Aanmoediging halverwege een oefening
+12;aanm-3.mp3;Mooi zo, ga zo door.;Aanmoediging halverwege een oefening
+13;aanm-4.mp3;Je doet het hartstikke goed.;Aanmoediging halverwege een oefening
+14;sec-30.mp3;Dertig seconden.;Na de naam van de oefening: hoe lang hij duurt
+15;sec-35.mp3;Vijfendertig seconden.;Na de naam van de oefening: hoe lang hij duurt
+16;sec-40.mp3;Veertig seconden.;Na de naam van de oefening: hoe lang hij duurt
+17;sec-45.mp3;Vijfenveertig seconden.;Na de naam van de oefening: hoe lang hij duurt
+18;sec-50.mp3;Vijftig seconden.;Na de naam van de oefening: hoe lang hij duurt
+19;sec-55.mp3;Vijfenvijftig seconden.;Na de naam van de oefening: hoe lang hij duurt
+20;sec-60.mp3;Zestig seconden.;Na de naam van de oefening: hoe lang hij duurt
+21;sec-65.mp3;Vijfenzestig seconden.;Na de naam van de oefening: hoe lang hij duurt
+22;sec-70.mp3;Zeventig seconden.;Na de naam van de oefening: hoe lang hij duurt
+23;sec-75.mp3;Vijfenzeventig seconden.;Na de naam van de oefening: hoe lang hij duurt
+24;sec-80.mp3;Tachtig seconden.;Na de naam van de oefening: hoe lang hij duurt
+25;sec-85.mp3;Vijfentachtig seconden.;Na de naam van de oefening: hoe lang hij duurt
+26;sec-90.mp3;Negentig seconden.;Na de naam van de oefening: hoe lang hij duurt
+27;deel-warming-up.mp3;Warming-up.;Aankondiging trainingsdeel
+28;deel-kern.mp3;Kern.;Aankondiging trainingsdeel
+29;deel-rustige-beweging.mp3;Rustige beweging.;Aankondiging trainingsdeel (hersteldag)
+30;deel-cooling-down.mp3;Cooling-down.;Aankondiging trainingsdeel
+31;deel-kern-1-van-2.mp3;Kern, ronde één van twee.;Aankondiging ronde
+32;deel-kern-2-van-2.mp3;Kern, ronde twee van twee.;Aankondiging ronde
+33;deel-kern-1-van-3.mp3;Kern, ronde één van drie.;Aankondiging ronde
+34;deel-kern-2-van-3.mp3;Kern, ronde twee van drie.;Aankondiging ronde
+35;deel-kern-3-van-3.mp3;Kern, ronde drie van drie.;Aankondiging ronde
+36;deel-kern-1-van-4.mp3;Kern, ronde één van vier.;Aankondiging ronde
+37;deel-kern-2-van-4.mp3;Kern, ronde twee van vier.;Aankondiging ronde
+38;deel-kern-3-van-4.mp3;Kern, ronde drie van vier.;Aankondiging ronde
+39;deel-kern-4-van-4.mp3;Kern, ronde vier van vier.;Aankondiging ronde
+40;oef-stoel.mp3;Opstaan uit stoel.;Naam van de oefening
+41;oef-squat.mp3;Squat.;Naam van de oefening
+42;oef-kuit.mp3;Kuitheffen.;Naam van de oefening
+43;oef-zijbeen.mp3;Zijwaarts been heffen.;Naam van de oefening
+44;oef-achterbeen.mp3;Been naar achter.;Naam van de oefening
+45;oef-uitval.mp3;Uitvalspas.;Naam van de oefening
+46;oef-step.mp3;Step-up op traptree.;Naam van de oefening
+47;oef-brug.mp3;Bruggetje.;Naam van de oefening
+48;oef-muurzit.mp3;Muurzit.;Naam van de oefening
+49;oef-pushup.mp3;Push-up.;Naam van de oefening
+50;oef-armheffen.mp3;Armen heffen met flessen.;Naam van de oefening
+51;oef-curl.mp3;Bicepscurl.;Naam van de oefening
+52;oef-roei.mp3;Roeien met flessen.;Naam van de oefening
+53;oef-druk.mp3;Boven het hoofd drukken.;Naam van de oefening
+54;oef-dip.mp3;Triceps dip op stoel.;Naam van de oefening
+55;oef-schouderblad.mp3;Schouderbladen knijpen.;Naam van de oefening
+56;oef-knieheffen.mp3;Knie heffen.;Naam van de oefening
+57;oef-draaien.mp3;Romp draaien.;Naam van de oefening
+58;oef-plank.mp3;Plank.;Naam van de oefening
+59;oef-kever.mp3;Dode kever.;Naam van de oefening
+60;oef-vogelhond.mp3;Vogelhond.;Naam van de oefening
+61;oef-zijbuig.mp3;Zijwaarts buigen.;Naam van de oefening
+62;oef-beenheffen.mp3;Benen heffen liggend.;Naam van de oefening
+63;oef-marcheren.mp3;Marcheren op de plaats.;Naam van de oefening
+64;oef-staptik.mp3;Stap-tik opzij.;Naam van de oefening
+65;oef-hielen.mp3;Hielen naar billen.;Naam van de oefening
+66;oef-boksen.mp3;Schaduwboksen.;Naam van de oefening
+67;oef-jack.mp3;Jumping jack.;Naam van de oefening
+68;oef-knieelleboog.mp3;Knie naar elleboog.;Naam van de oefening
+69;oef-schaats.mp3;Schaatspas.;Naam van de oefening
+70;oef-wandelen.mp3;Snelwandelen in huis.;Naam van de oefening
+71;oef-trap.mp3;Traplopen.;Naam van de oefening
+72;oef-mountain.mp3;Mountain climbers.;Naam van de oefening
+73;oef-burpee.mp3;Burpee.;Naam van de oefening
+74;oef-eenbeen.mp3;Op één been staan.;Naam van de oefening
+75;oef-koord.mp3;Koorddansen.;Naam van de oefening
+76;oef-tandem.mp3;Tandemstand.;Naam van de oefening
+77;oef-verplaatsen.mp3;Gewicht verplaatsen.;Naam van de oefening
+78;oef-klok.mp3;Klok-reiken.;Naam van de oefening
+79;oef-opstalopen.mp3;Opstaan en lopen.;Naam van de oefening
+80;oef-schouderrol.mp3;Schouderrollen.;Naam van de oefening
+81;oef-nek.mp3;Nekdraaien.;Naam van de oefening
+82;oef-armcirkel.mp3;Armcirkels.;Naam van de oefening
+83;oef-heup.mp3;Heupcirkels.;Naam van de oefening
+84;oef-hamstring.mp3;Hamstringrek.;Naam van de oefening
+85;oef-kuitrek.mp3;Kuitrek tegen muur.;Naam van de oefening
+86;oef-bovenbeen.mp3;Bovenbeenrek staand.;Naam van de oefening
+87;oef-borst.mp3;Borst openen.;Naam van de oefening
+88;oef-katkoe.mp3;Kat-koe.;Naam van de oefening
+89;oef-adem.mp3;Rustige buikademhaling.;Naam van de oefening

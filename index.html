@@ -1308,6 +1308,7 @@ function sLabel(l) {
   const f = m ? `deel-kern-${m[1]}-van-${m[2]}` : 'deel-' + l.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return [f, /[.!?]$/.test(l) ? l : l + '.'];
 }
+function endChime() { beep(784, 0.16); setTimeout(() => beep(523, 0.32), 170); }
 function beep(freq = 880, len = 0.15) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -1546,11 +1547,12 @@ function enterPhase(i) {
   drawPlayer();
   const e = ph.step.ex, L = lvl(e.c);
   if (ph.type === 'prep') say([S.klaarmaken, sOef(e)]);
-  else if (ph.type === 'work') { beep(990, 0.25); say([sOef(e), sSec(ph.dur)]); }
+  else if (ph.type === 'work') { beep(990, 0.25); say([sSec(ph.dur)]); } // naam is al genoemd bij de aankondiging
   else {
-    // korte stilte tussen "Rust" en de aankondiging van de volgende oefening
-    say([S.rust]);
-    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say((ph.label ? [sLabel(ph.label)] : []).concat([S.hierna, sOef(e)]), false); }, 2000);
+    // eindsignaal in plaats van "Rust", daarna de aankondiging van de volgende oefening
+    if (sayLater) { clearTimeout(sayLater); sayLater = null; }
+    hush(); endChime();
+    sayLater = setTimeout(() => { sayLater = null; if (player && player.i === i && !player.paused) say((ph.label ? [sLabel(ph.label)] : []).concat([S.hierna, sOef(e)]), false); }, 800);
   }
 }
 

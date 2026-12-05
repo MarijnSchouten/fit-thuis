@@ -516,7 +516,7 @@ export const EX3D = {
     const w = 0.3, feet = { feet: { l: [w, 0, 0, 0, 14], r: [-w, 0, 0, 0, -14] } };
     // handen rusten zichtbaar op de voorkant van de bovenbenen, net boven de knieën
     const at = (dx, low, lean) => mk(feet, { pos: [dx, -low, 0], root: [lean, 0, 0], neck: [-lean * 0.8, 0, 0], spine: [0, 0, -dx * 20], palmDown: 0.6,
-      hands: { l: [w * 0.55 + dx * 0.5 + (dx > 0 ? 0.04 : 0), 0.56 - low * 0.75, 0.13 + (dx > 0 ? 0.03 : 0)], r: [-w * 0.55 + dx * 0.5 - (dx < 0 ? 0.04 : 0), 0.56 - low * 0.75, 0.13 + (dx < 0 ? 0.03 : 0)], pole: [0.9, 0, -0.4] } });
+      hands: { l: [w * 0.55 + dx * 0.5 + (dx > 0 ? 0.04 : 0), 0.56 - low * 0.75, 0.2 + (dx > 0 ? 0.05 : 0)], r: [-w * 0.55 + dx * 0.5 - (dx < 0 ? 0.04 : 0), 0.56 - low * 0.75, 0.2 + (dx < 0 ? 0.05 : 0)], pole: [0.9, 0, -0.4] } });
     return alt(at(0, 0.08, 4), at(0.25, 0.27, 10), at(-0.25, 0.27, 10));
   })() },
   // enkels en polsen draaien, zittend: één voet net van de grond maakt cirkels, tegelijk draaien beide handen rondjes; halverwege de andere voet

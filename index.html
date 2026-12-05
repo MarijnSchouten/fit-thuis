@@ -2016,8 +2016,8 @@ function exportData() {
 /* ---------- Synchroniseren tussen apparaten (Supabase) ----------
    Inloggen met een code per e-mail. Alle gegevens staan in één rij per gebruiker (tabel fit_data),
    afgeschermd zodat alleen jij je eigen rij kunt lezen en schrijven. */
-const SUPA_URL = '';   // bv. https://xxxx.supabase.co
-const SUPA_KEY = '';   // publishable/anon key (mag openbaar)
+const SUPA_URL = 'https://sngawnnuullakhijmcte.supabase.co';
+const SUPA_KEY = 'sb_publishable_g9Yq_bV1c0uRAbW5lc591g_MdkLfyG-'; // publishable key: mag openbaar, toegang via RLS
 const syncOn = () => !!(SUPA_URL && SUPA_KEY);
 let syncTimer = null, syncBusy = false, syncAgain = false;
 async function supa(path, opts = {}, auth = true) {

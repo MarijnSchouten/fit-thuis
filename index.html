@@ -1094,8 +1094,15 @@ const DAYSHORT = ['zo','ma','di','wo','do','vr','za'];
 /* ---------- Opslag (per apparaat; synchronisatie volgt in stap 4) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem('fit60.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) {
+    if (k === 'profile' && v && !syncing) v.updated = Date.now();
+    try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); } catch (e) {}
+    if (SYNC_KEYS.includes(k) && !syncing) syncSoon();
+  }
 };
+// Deze gegevens gaan mee naar andere apparaten (zie Synchroniseren).
+const SYNC_KEYS = ['profile', 'history', 'usage', 'deleted', 'weekgoal', 'health', 'remind', 'stem'];
+let syncing = false;
 const EXAMPLE = {name:'', example:true, levels:{kracht:2, conditie:2, balans:2, souplesse:2}, bonus:{kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog:{}};
 let profile = store.get('profile', null);
 let history = store.get('history', []);
@@ -1202,7 +1209,7 @@ function stats() {
 let musicOn = store.get('music', true);
 const MUSIC_VOL = 0.5, DUCK = 0.3;
 const TRACKS = { warm: 'warming-up', kracht: 'kracht', conditie: 'conditie', balans: 'balans', souplesse: 'souplesse', adem: 'ademhaling' };
-const music = { key: null, cur: null, all: [], duck: 1, paused: false };
+const music = { key: null, cur: null, pool: {}, duck: 1, paused: false };
 function trackFor(step) {
   if (step.ex.id === 'adem') return 'adem';
   if (step.part === 'Warming-up') return 'warm';
@@ -1215,29 +1222,38 @@ function setGain(m, v, secs) {
   if (m.gain) { const c = audioCtx; m.gain.gain.cancelScheduledValues(c.currentTime); m.gain.gain.setValueAtTime(m.gain.gain.value, c.currentTime); m.gain.gain.linearRampToValueAtTime(v, c.currentTime + secs); }
   else { clearInterval(m.iv); const step = (v - m.el.volume) / Math.max(1, secs * 20); m.iv = setInterval(() => { const nv = m.el.volume + step; if ((step >= 0 && nv >= v) || (step < 0 && nv <= v)) { m.el.volume = Math.max(0, Math.min(1, v)); clearInterval(m.iv); } else m.el.volume = Math.max(0, Math.min(1, nv)); }, 50); }
 }
-function musicPlay(key) {
-  if (!musicOn || !key || (music.key === key && music.cur)) return;
-  music.key = key;
+// Eén vast element per nummer dat zichzelf herhaalt (loop). Bij de start van de training (een klik) worden ze
+// allemaal kort ontgrendeld, zodat ook iPhone/iPad later van nummer mag wisselen zonder nieuwe klik.
+function musicEl(key) {
+  if (music.pool[key]) return music.pool[key];
   const el = new Audio('muziek/' + TRACKS[key] + '.mp3');
-  el.preload = 'auto';
+  el.preload = 'auto'; el.loop = true;
   const m = { el, key, gain: null, target: 0 };
   try { const c = ctx(); if (c && c.createMediaElementSource && location.protocol !== 'file:') { const src = c.createMediaElementSource(el); m.gain = c.createGain(); m.gain.gain.value = 0; src.connect(m.gain); m.gain.connect(c.destination); } } catch (e) { m.gain = null; }
   if (!m.gain) el.volume = 0;
-  el.addEventListener('timeupdate', () => {
-    // vlak voor het einde hetzelfde nummer opnieuw laten invloeien
-    if (m === music.cur && el.duration && el.duration - el.currentTime < 3) { music.key = null; musicPlay(key); }
-  });
-  el.addEventListener('ended', () => musicDrop(m));
+  // vangnet: mocht een nummer toch eindigen, dan meteen opnieuw beginnen
+  el.addEventListener('ended', () => { if (m === music.cur && !music.paused) { el.currentTime = 0; el.play().catch(() => {}); } });
+  music.pool[key] = m;
+  return m;
+}
+function musicUnlock() {
+  if (!musicOn) return;
+  Object.keys(TRACKS).forEach(k => { const m = musicEl(k); if (m === music.cur) return; try { const p = m.el.play(); if (p) p.then(() => { if (m !== music.cur) m.el.pause(); }).catch(() => {}); } catch (e) {} });
+}
+function musicPlay(key) {
+  if (!musicOn || !key || (music.cur && music.cur.key === key)) return;
+  const m = musicEl(key);
   if (music.cur) musicFade(music.cur, 2.5);
-  music.cur = m; music.all.push(m);
-  if (!music.paused) el.play().catch(() => {});
+  clearTimeout(m.stopT);
+  try { m.el.currentTime = 0; } catch (e) {}
+  music.cur = m; music.key = key;
+  if (!music.paused) m.el.play().catch(() => {});
   setGain(m, MUSIC_VOL * music.duck, 2.5);
 }
-function musicFade(m, secs) { setGain(m, 0, secs); setTimeout(() => musicDrop(m), secs * 1000 + 200); }
-function musicDrop(m) { try { m.el.pause(); m.el.removeAttribute('src'); m.el.load(); } catch (e) {} music.all = music.all.filter(x => x !== m); if (music.cur === m) { music.cur = null; music.key = null; } }
+function musicFade(m, secs) { setGain(m, 0, secs); clearTimeout(m.stopT); m.stopT = setTimeout(() => { if (m !== music.cur) { try { m.el.pause(); } catch (e) {} } }, secs * 1000 + 200); }
 function musicDuck(on) { music.duck = on ? DUCK : 1; if (music.cur) setGain(music.cur, MUSIC_VOL * music.duck, on ? 0.3 : 1.2); }
-function musicPause(p) { music.paused = p; music.all.forEach(m => { try { p ? m.el.pause() : m.el.play().catch(() => {}); } catch (e) {} }); }
-function musicStop() { music.all.slice().forEach(m => musicFade(m, 1.5)); music.cur = null; music.key = null; music.paused = false; }
+function musicPause(p) { music.paused = p; Object.values(music.pool).forEach(m => { try { if (p) m.el.pause(); else if (m === music.cur) m.el.play().catch(() => {}); } catch (e) {} }); }
+function musicStop() { const m = music.cur; music.cur = null; music.key = null; music.paused = false; if (m) musicFade(m, 1.5); }
 function setMusic(on) {
   musicOn = on; store.set('music', on);
   const mt = $('#music-toggle'); if (mt) mt.checked = on;
@@ -1392,6 +1408,15 @@ function renderHome() {
   const w = buildWorkout(today);
   const st = stats();
   const doneToday = st.days.has(w.key);
+  const resume = loadResume(w.key);
+  let resumeHtml = '';
+  if (resume) {
+    // welke oefening was bezig: tel de fases (voorbereiding, dan per oefening werk en eventueel rust)
+    const flat = resume.parts.flatMap(p => p.steps), stepOf = [0];
+    flat.forEach((st, k) => { stepOf.push(k); if (st.rest && k < flat.length - 1) stepOf.push(k + 1); });
+    const nr = (stepOf[Math.min(resume.i, stepOf.length - 1)] || 0) + 1;
+    resumeHtml = `<div class="banner"><p><b>Je was bezig met de training van vandaag.</b> Je kunt verder bij oefening ${nr} van ${flat.length}: ${esc(EXBY[flat[nr - 1].id].n)}.</p><div class="row"><button class="btn-primary" type="button" id="resume">Verder gaan</button><button class="btn-secondary" type="button" id="resume-new">Opnieuw beginnen</button></div></div>`;
+  }
   const allSteps = w.parts.flatMap(p => p.steps);
   const ws = weekStart(today);
   const name = profile && profile.name ? `, ${esc(profile.name)}` : '';
@@ -1402,6 +1427,7 @@ function renderHome() {
     return `<div class="day${isToday ? ' today' : ''}" title="${esc(plan.name)}"><span class="dn">${DAYSHORT[dow]}</span><span class="dot" style="background:var(--${k})"></span><span class="done">${st.days.has(dayKey(d)) ? '✓' : ''}</span></div>`;
   }).join('');
   view.innerHTML = `
+    ${resumeHtml}
     ${!profile ? `<div class="banner"><p><b>Dit is een voorbeeldtraining op niveau 2.</b> Maak je profiel aan voor een training op jouw niveau.</p><button class="btn-primary" type="button" data-go="profile">Profiel aanmaken</button></div>` : ''}
     <div class="card">
       <p class="eyebrow">${today.toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'})}</p>
@@ -1434,7 +1460,8 @@ function renderHome() {
     </div>
     ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}<p class="muted">Niveaus passen zich automatisch aan op hoe zwaar je de trainingen vindt. Met − en + zet je ze zelf bij. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
   `;
-  $('#start').onclick = () => startPlayer(w);
+  $('#start').onclick = () => { store.set('resume', null); startPlayer(w); };
+  if (resume) { $('#resume').onclick = () => startPlayer(resume.w, resume); $('#resume-new').onclick = () => { store.set('resume', null); startPlayer(w); }; }
   $('#go-progress').onclick = renderProgress;
   if ($('#go-backup')) $('#go-backup').onclick = ev => { ev.preventDefault(); renderProgress(); $('#data').scrollIntoView({block: 'start'}); };
   $('#reshuffle').onclick = () => { store.set('shuffle.' + w.key, store.get('shuffle.' + w.key, 0) + 1); renderHome(); };
@@ -1479,7 +1506,8 @@ function renderProfile() {
         <button class="btn-primary" type="submit">Opslaan</button>
         <button class="btn-secondary" type="button" id="pf-cancel">Terug</button>
       </div>
-    </form>`;
+    </form>${syncCard()}`;
+  wireSyncCard(renderProfile);
   $('#pf-cancel').onclick = renderHome;
   $('#pf').querySelectorAll('input[name="stem"]').forEach(r => r.onchange = () => { store.set('stem', r.value); hush(); const w = voiceOn; voiceOn = true; ctx(); stemPreload(); say([S.aan]); voiceOn = w; });
   $('#pf').addEventListener('submit', ev => {
@@ -1514,6 +1542,7 @@ function renderProfile() {
 /* ---------- Speler met timer ---------- */
 let player = null, wakeLock = null;
 function stopPlayer() {
+  saveResume();
   if (player) { clearInterval(player.timer); stopAnim(); player = null; }
   document.body.classList.remove('training');
   musicStop();
@@ -1522,11 +1551,27 @@ function stopPlayer() {
 }
 async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 
-function startPlayer(w) {
+/* Tussentijds opslaan: verlaat je de app tijdens een training, dan kun je dezelfde dag verder waar je was. */
+function saveResume() {
+  if (!player) return;
+  const w = player.w;
+  store.set('resume', { key: w.key, focus: w.focus, total: w.total, i: player.i, t: Date.now(),
+    elapsed: Date.now() - player.started, workDone: player.workDone,
+    parts: w.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ id: st.ex.id, dur: st.dur, rest: st.rest, restLabel: st.restLabel || '' })) })) });
+}
+function loadResume(todayKey) {
+  const r = store.get('resume', null);
+  if (!r) return null;
+  if (r.key !== todayKey || Date.now() - r.t > 16 * 3600000 || !r.parts.every(p => p.steps.every(st => EXBY[st.id]))) { store.set('resume', null); return null; }
+  r.w = { key: r.key, focus: r.focus, total: r.total, parts: r.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ ex: EXBY[st.id], dur: st.dur, rest: st.rest, restLabel: st.restLabel })) })) };
+  return r;
+}
+function startPlayer(w, resume) {
   stopPlayer();
   beep(660, 0.05); // ontgrendelt geluid na de klik
   keepAwake();
   stemPreload();
+  musicUnlock();
   const phases = [];
   const flat = w.parts.flatMap(p => p.steps.map(s => ({...s, part:p.label})));
   phases.push({type:'prep', dur:10, step:flat[0]});
@@ -1535,7 +1580,10 @@ function startPlayer(w) {
     if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
   });
   player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now()};
-  enterPhase(0);
+  if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; }
+  // na een onderbreking begint de huidige oefening opnieuw, met de aankondiging erbij
+  const ri = resume ? Math.min(resume.i, phases.length - 1) : 0;
+  enterPhase(ri > 0 && phases[ri].type === 'work' && phases[ri - 1].type === 'rest' ? ri - 1 : ri);
   player.timer = setInterval(tick, 200);
 }
 
@@ -1543,6 +1591,7 @@ function enterPhase(i) {
   if (!player) return;
   if (i >= player.phases.length) return finishWorkout(true);
   player.i = i; player.said = {};
+  saveResume();
   const ph = player.phases[i];
   player.end = Date.now() + ph.dur * 1000; player.paused = false;
   musicPause(false); musicPlay(trackFor(ph.step));
@@ -1649,6 +1698,7 @@ function askStop() {
 
 function finishWorkout(complete) {
   const p = player; clearInterval(p.timer); stopAnim(); musicStop(); document.body.classList.remove('training');
+  store.set('resume', null);
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
   const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);
@@ -1927,7 +1977,7 @@ function renderProgress(keep) {
     profile.weight = String(kg); store.set('profile', profile); renderProgress();
   };
   view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (b.dataset.sure) { history.splice(Number(b.dataset.del), 1); store.set('history', history); renderProgress(); }
+    if (b.dataset.sure) { const gone = history.splice(Number(b.dataset.del), 1)[0]; if (gone) { const del = store.get('deleted', []); del.push(histSig(gone)); store.set('deleted', del.slice(-500)); } store.set('history', history); renderProgress(); }
     else { b.dataset.sure = '1'; b.textContent = 'Zeker weten?'; b.classList.add('warn'); }
   });
   if ($('#more')) $('#more').onclick = () => { histShow += 20; const y = scrollY; renderProgress(true); scrollTo(0, y); };
@@ -1958,30 +2008,135 @@ function exportData() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.')) data[k.slice(6)] = store.get(k.slice(6), null);
+    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.') && !['fit60.session', 'fit60.syncError', 'fit60.resume'].includes(k)) data[k.slice(6)] = store.get(k.slice(6), null);
   }
   download(`fit-thuis-back-up-${dayKey(new Date())}.json`, JSON.stringify({app: 'fit-thuis', version: 1, exported: new Date().toISOString(), data}, null, 1), 'application/json');
   store.set('lastBackup', dayKey(new Date()));
+}
+/* ---------- Synchroniseren tussen apparaten (Supabase) ----------
+   Inloggen met een code per e-mail. Alle gegevens staan in één rij per gebruiker (tabel fit_data),
+   afgeschermd zodat alleen jij je eigen rij kunt lezen en schrijven. */
+const SUPA_URL = 'https://sngawnnuullakhijmcte.supabase.co';
+const SUPA_KEY = 'sb_publishable_g9Yq_bV1c0uRAbW5lc591g_MdkLfyG-'; // publishable key: mag openbaar, toegang via RLS
+const syncOn = () => !!(SUPA_URL && SUPA_KEY);
+let syncTimer = null, syncBusy = false, syncAgain = false;
+async function supa(path, opts = {}, auth = true) {
+  const headers = { apikey: SUPA_KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (auth) { const t = await syncToken(); if (!t) throw new Error('niet ingelogd'); headers.Authorization = 'Bearer ' + t; }
+  const r = await fetch(SUPA_URL + path, { cache: 'no-store', ...opts, headers });
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) {}
+  if (!r.ok) throw new Error((j && (j.msg || j.message || j.error_description || j.error)) || ('fout ' + r.status));
+  return j;
+}
+function syncSession() { return store.get('session', null); }
+async function syncToken() {
+  const ses = syncSession(); if (!ses) return null;
+  if (ses.expires_at && Date.now() / 1000 < ses.expires_at - 60) return ses.access_token;
+  try {
+    const j = await supa('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: ses.refresh_token }) }, false);
+    syncSaveSession(j); return j.access_token;
+  } catch (e) { if (/invalid|not found|revoked/i.test(e.message)) store.set('session', null); return null; }
+}
+function syncSaveSession(j) { store.set('session', { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || (syncSession() || {}).email, id: (j.user && j.user.id) || (syncSession() || {}).id }); }
+async function syncSendCode(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); }
+// Inloggen via de link uit de e-mail: Supabase stuurt je terug met de sessie in het #-deel van de URL.
+async function syncFromLink() {
+  if (!syncOn() || !/access_token=/.test(location.hash)) return false;
+  const h = new URLSearchParams(location.hash.slice(1));
+  try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  const j = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || 0, expires_in: Number(h.get('expires_in')) || 3600 };
+  if (!j.access_token || !j.refresh_token) return false;
+  try { const r = await fetch(SUPA_URL + '/auth/v1/user', { cache: 'no-store', headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + j.access_token } }); if (r.ok) j.user = await r.json(); } catch (e) {}
+  syncSaveSession(j); await syncNow(); profile = store.get('profile', null); history = store.get('history', []); renderProfile(); return true;
+}
+async function syncVerify(email, token) {
+  const j = await supa('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email, token }) }, false);
+  syncSaveSession(j); await syncNow();
+}
+function syncLocal() { const d = {}; SYNC_KEYS.forEach(k => { const v = store.get(k, null); if (v != null) d[k] = v; }); return d; }
+async function syncNow() {
+  if (!syncOn() || !syncSession()) return false;
+  if (syncBusy) { syncAgain = true; return false; }
+  syncBusy = true;
+  try {
+    const rows = await supa('/rest/v1/fit_data?select=data');
+    syncing = true;
+    let r = { added: 0, profileTaken: false };
+    try { if (rows && rows[0] && rows[0].data) r = mergeData(rows[0].data); } finally { syncing = false; }
+    const ses = syncSession();
+    await supa('/rest/v1/fit_data?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: ses.id, data: syncLocal(), updated_at: new Date().toISOString() }) });
+    store.set('lastSync', Date.now());
+    if ((r.added || r.profileTaken) && !player && typeof onSynced === 'function') onSynced();
+    return true;
+  } catch (e) { store.set('syncError', String(e.message || e)); return false; }
+  finally { syncBusy = false; if (syncAgain) { syncAgain = false; syncSoon(); } }
+}
+function syncSoon() { if (!syncOn() || !syncSession()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 2000); }
+function syncLogout() { store.set('session', null); store.set('lastSync', null); }
+// Na binnengekomen gegevens het huidige scherm verversen (niet tijdens een training).
+function onSynced() { if (view.querySelector('#pf')) return; if (view.querySelector('#data')) renderProgress(true); else if (view.querySelector('#start')) renderHome(); }
+function syncCard() {
+  if (!syncOn()) return '';
+  const ses = syncSession(), last = store.get('lastSync', null);
+  return `<div class="card" id="sync"><h2>Synchroniseren tussen apparaten</h2>${ses ? `
+    <p>Ingelogd als <b>${esc(ses.email || '')}</b>. Je profiel en trainingen worden automatisch bijgewerkt op al je apparaten.</p>
+    <p class="muted">${last ? 'Laatst gesynchroniseerd: ' + new Date(last).toLocaleString('nl-NL', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'Nog niet gesynchroniseerd.'}</p>
+    <p id="sync-msg" class="note" hidden></p>
+    <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button></div>` : `
+    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig.</p>
+    <div class="field"><label for="sync-email">E-mailadres</label><input type="email" id="sync-email" autocomplete="email" inputmode="email" value="${esc(store.get('syncEmail', ''))}"></div>
+    <div class="field" id="sync-code-f" hidden><label for="sync-code">Code uit de e-mail</label><input type="text" id="sync-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+    <p id="sync-msg" class="note" hidden></p>
+    <div class="row"><button class="btn-primary" type="button" id="sync-send">Stuur code</button><button class="btn-primary" type="button" id="sync-go" hidden>Inloggen</button></div>`}</div>`;
+}
+function wireSyncCard(rerender) {
+  const box = $('#sync'); if (!box) return;
+  const msg = t => { const m = $('#sync-msg'); m.hidden = !t; m.textContent = t || ''; };
+  if ($('#sync-now')) $('#sync-now').onclick = async () => { msg('Bezig…'); const ok = await syncNow(); if (ok) rerender(); else msg('Synchroniseren lukte niet: ' + store.get('syncError', 'onbekende fout') + '. Controleer je internetverbinding.'); };
+  if ($('#sync-out')) $('#sync-out').onclick = () => { syncLogout(); rerender(); };
+  if ($('#sync-send')) $('#sync-send').onclick = async () => {
+    const email = $('#sync-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Vul een geldig e-mailadres in.');
+    store.set('syncEmail', email); msg('Code versturen…');
+    try { await syncSendCode(email); msg('Er is een e-mail naar ' + email + ' gestuurd. Klik op de link in de mail, of vul de code hieronder in als je die kreeg.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
+    catch (e) { msg('Versturen lukte niet: ' + e.message); }
+  };
+  if ($('#sync-go')) $('#sync-go').onclick = async () => {
+    const code = $('#sync-code').value.replace(/\D/g, ''); if (code.length < 6) return msg('Vul de code uit de e-mail in.');
+    msg('Inloggen…');
+    try { await syncVerify(store.get('syncEmail', ''), code); profile = store.get('profile', null); history = store.get('history', []); rerender(); }
+    catch (e) { msg('Inloggen lukte niet: ' + e.message + '. Vraag eventueel een nieuwe code aan.'); }
+  };
+}
+const histSig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
+// Voegt gegevens van een back-up of van een ander apparaat samen met wat hier staat. Niets gaat verloren:
+// trainingen worden samengevoegd (behalve verwijderde), van het profiel wint de nieuwste versie.
+function mergeData(d) {
+  const del = new Set((store.get('deleted', [])).concat(d.deleted || []));
+  const have = new Set(history.map(histSig));
+  const add = (d.history || []).filter(h => h && h.date && !have.has(histSig(h)) && !del.has(histSig(h)));
+  history = history.concat(add).filter(h => !del.has(histSig(h))).sort((a, b) => (a.date + (a.t || '')).localeCompare(b.date + (b.t || '')));
+  store.set('history', history);
+  store.set('deleted', [...del].slice(-500));
+  Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
+  let profileTaken = false;
+  if (d.profile && (!profile || (d.profile.updated || 0) > (profile.updated || 0))) {
+    const mine = profile; profile = d.profile; profileTaken = true;
+    if (mine) { profile.weights = mine.weights; profile.levelLog = mine.levelLog; }
+  }
+  if (d.profile && profile) {
+    const ws = {}; (profile.weights || []).concat(d.profile.weights || []).forEach(w => ws[w.date] = w); profile.weights = Object.values(ws).sort((a, b) => a.date.localeCompare(b.date));
+    const ls = {}; (profile.levelLog || []).concat(d.profile.levelLog || []).forEach(l => ls[l.date + l.k + l.from + l.to] = l); profile.levelLog = Object.values(ls).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  if (profile) { const was = syncing; syncing = true; localStorage.setItem('fit60.profile', JSON.stringify(profile)); syncing = was; }
+  ['weekgoal', 'health', 'remind', 'stem'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
+  return {added: add.length, profileTaken};
 }
 function importData(file) {
   const msg = $('#imp-msg');
   file.text().then(txt => {
     const j = JSON.parse(txt);
     if (!j || j.app !== 'fit-thuis' || !j.data) throw new Error('geen back-up');
-    const d = j.data, sig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
-    const have = new Set(history.map(sig));
-    const add = (d.history || []).filter(h => h && h.date && !have.has(sig(h)));
-    history = history.concat(add).sort((a, b) => (a.date + (a.t || '')).localeCompare(b.date + (b.t || '')));
-    store.set('history', history);
-    Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
-    let pmsg = '';
-    if (d.profile && !profile) { profile = d.profile; pmsg = ' Profiel overgenomen.'; }
-    else if (d.profile && profile) {
-      const ws = {}; (profile.weights || []).concat(d.profile.weights || []).forEach(w => ws[w.date] = w); profile.weights = Object.values(ws).sort((a, b) => a.date.localeCompare(b.date));
-      const ls = {}; (profile.levelLog || []).concat(d.profile.levelLog || []).forEach(l => ls[l.date + l.k + l.from + l.to] = l); profile.levelLog = Object.values(ls).sort((a, b) => a.date.localeCompare(b.date));
-    }
-    if (profile) store.set('profile', profile);
-    ['weekgoal', 'health', 'remind'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
+    const r = mergeData(j.data), add = {length: r.added}, pmsg = r.profileTaken ? ' Profiel overgenomen.' : '';
     renderProgress();
     const m = $('#imp-msg'); m.hidden = false; m.textContent = `Back-up ingelezen: ${add.length} training${add.length === 1 ? '' : 'en'} toegevoegd.${pmsg}`;
     $('#data').scrollIntoView({block: 'start'});
@@ -2016,8 +2171,15 @@ vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voi
 $('#nav-profile').onclick = renderProfile;
 $('#nav-progress').onclick = renderProgress;
 $('.brand').style.cursor = 'pointer'; $('.brand').onclick = renderHome;
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && player) keepAwake(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !player) syncNow();
+  if (!player) return;
+  if (document.visibilityState === 'visible') keepAwake();
+  else { if (!player.paused) togglePause(); saveResume(); } // app verlaten: pauzeren en bewaren
+});
+window.addEventListener('pagehide', saveResume);
 renderHome();
+syncFromLink().then(viaLink => { if (!viaLink) syncNow(); });
 // Offline gebruik en installeren op het beginscherm
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

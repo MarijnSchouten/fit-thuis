@@ -1292,7 +1292,8 @@ function say(parts, interrupt = true) {
   if (files.every(f => f && stemHas(f)) && ctx()) {
     const seq = stemSeq;
     stemChain = stemChain.then(() => stemPlay(files, seq)).then(ok => { if (!ok && seq === stemSeq) speakTTS(text); });
-  } else speakTTS(text);
+  } else if (interrupt) speakTTS(text);
+  else { const seq = stemSeq; stemChain = stemChain.then(() => { if (seq === stemSeq) speakTTS(text); }); }
 }
 const S = {
   aan: ['vast-spraak-aan', 'Spraak staat aan.'], klaarmaken: ['vast-maak-klaar', 'Maak je klaar. De eerste oefening:'],
@@ -1302,6 +1303,7 @@ const S = {
 const AANM = [['aanm-1', 'Goed bezig!'], ['aanm-2', 'Halverwege. Hou vol!'], ['aanm-3', 'Mooi zo, ga zo door.'], ['aanm-4', 'Je doet het hartstikke goed.']];
 const sOef = e => ['oef-' + e.id, e.n + '.'];
 const sSec = n => ['sec-' + n, n + ' seconden.'];
+const sUitleg = e => ['uitleg-' + e.id, e.h];
 function sLabel(l) {
   if (l === 'Even pauze. Drink wat water.') return ['vast-pauze-water', l];
   const m = l.match(/^Kern, ronde (\d+) van (\d+)$/);
@@ -1532,7 +1534,7 @@ function startPlayer(w) {
     phases.push({type:'work', dur:s.dur, step:s, idx:i});
     if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
   });
-  player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, timer:null, started:Date.now()};
+  player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now()};
   enterPhase(0);
   player.timer = setInterval(tick, 200);
 }
@@ -1547,7 +1549,13 @@ function enterPhase(i) {
   drawPlayer();
   const e = ph.step.ex, L = lvl(e.c);
   if (ph.type === 'prep') say([S.klaarmaken, sOef(e)]);
-  else if (ph.type === 'work') { beep(990, 0.25); say([sSec(ph.dur)]); } // naam is al genoemd bij de aankondiging
+  else if (ph.type === 'work') {
+    // naam is al genoemd bij de aankondiging; de eerste keer in de training volgt een korte uitleg
+    beep(990, 0.25);
+    const first = !player.explained[e.id]; player.explained[e.id] = 1;
+    say([sSec(ph.dur)]);
+    if (first) say([sUitleg(e)], false);
+  }
   else {
     // eindsignaal in plaats van "Rust", daarna de aankondiging van de volgende oefening
     if (sayLater) { clearTimeout(sayLater); sayLater = null; }

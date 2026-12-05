@@ -2038,7 +2038,17 @@ async function syncToken() {
   } catch (e) { if (/invalid|not found|revoked/i.test(e.message)) store.set('session', null); return null; }
 }
 function syncSaveSession(j) { store.set('session', { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || (syncSession() || {}).email, id: (j.user && j.user.id) || (syncSession() || {}).id }); }
-async function syncSendCode(email) { await supa('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); }
+async function syncSendCode(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); }
+// Inloggen via de link uit de e-mail: Supabase stuurt je terug met de sessie in het #-deel van de URL.
+async function syncFromLink() {
+  if (!syncOn() || !/access_token=/.test(location.hash)) return false;
+  const h = new URLSearchParams(location.hash.slice(1));
+  try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  const j = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || 0, expires_in: Number(h.get('expires_in')) || 3600 };
+  if (!j.access_token || !j.refresh_token) return false;
+  try { const r = await fetch(SUPA_URL + '/auth/v1/user', { cache: 'no-store', headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + j.access_token } }); if (r.ok) j.user = await r.json(); } catch (e) {}
+  syncSaveSession(j); await syncNow(); profile = store.get('profile', null); history = store.get('history', []); renderProfile(); return true;
+}
 async function syncVerify(email, token) {
   const j = await supa('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email, token }) }, false);
   syncSaveSession(j); await syncNow();
@@ -2073,7 +2083,7 @@ function syncCard() {
     <p class="muted">${last ? 'Laatst gesynchroniseerd: ' + new Date(last).toLocaleString('nl-NL', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'Nog niet gesynchroniseerd.'}</p>
     <p id="sync-msg" class="note" hidden></p>
     <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button></div>` : `
-    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een code per e-mail; een wachtwoord is niet nodig.</p>
+    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig.</p>
     <div class="field"><label for="sync-email">E-mailadres</label><input type="email" id="sync-email" autocomplete="email" inputmode="email" value="${esc(store.get('syncEmail', ''))}"></div>
     <div class="field" id="sync-code-f" hidden><label for="sync-code">Code uit de e-mail</label><input type="text" id="sync-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
     <p id="sync-msg" class="note" hidden></p>
@@ -2087,7 +2097,7 @@ function wireSyncCard(rerender) {
   if ($('#sync-send')) $('#sync-send').onclick = async () => {
     const email = $('#sync-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Vul een geldig e-mailadres in.');
     store.set('syncEmail', email); msg('Code versturen…');
-    try { await syncSendCode(email); msg('Er is een code naar ' + email + ' gestuurd. Vul hem hieronder in.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
+    try { await syncSendCode(email); msg('Er is een e-mail naar ' + email + ' gestuurd. Klik op de link in de mail, of vul de code hieronder in als je die kreeg.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
     catch (e) { msg('Versturen lukte niet: ' + e.message); }
   };
   if ($('#sync-go')) $('#sync-go').onclick = async () => {
@@ -2169,7 +2179,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', saveResume);
 renderHome();
-syncNow();
+syncFromLink().then(viaLink => { if (!viaLink) syncNow(); });
 // Offline gebruik en installeren op het beginscherm
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

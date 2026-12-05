@@ -17,9 +17,7 @@ export const MIXAMO = {
 // oefeningen met opgenomen beweging uit de CMU-database (vrij te gebruiken): id -> opties
 export const CMU = {
   knieheffen: { view: 'quarter', inPlace: true },
-  // armen gekruist voor de borst (geen leuning nodig), hoofd in het verlengde van de romp
   boksen: { view: 'quarter', inPlace: true, pingpong: true, fist: true, noYaw: true },
-  marcheren: { view: 'side', inPlace: true },
   wandelen: { view: 'side', inPlace: true, noYaw: true, fix: { neck: [0, 0, 0], head: [0, 0, 0] }, damp: { Foot: 0.45, Toe0: 0.3, Spine: 0.4, Spine1: 0.4, Spine2: 0.4 } }
 };
 

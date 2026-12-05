@@ -457,5 +457,18 @@ export const EX3D = {
     const lift = mk(A, F, { root: [32, 0, 0], neck: [-22, 0, 0], head: [-6, 0, 0], pos: [0, -0.26, 0.2] });
     const stand = mk(A, F, { root: [2, 0, 0], pos: [0, -0.012, FZ - 0.02] });
     return [[0, sit], [0.1, sit], [0.38, lean], [0.6, lift], [0.88, stand], [1, stand]];
+  })() },
+
+  // marcheren op de plaats: rustig tempo, knieën matig omhoog; de voet rolt af (hiel eerst los, landen op de voorvoet, dan plat); armen zwaaien licht mee
+  marcheren: { smooth: true, dur: 1.3, view: 'quarter', floor: false, keys: (() => {
+    const tbl = [[0, 0, 0], [0.06, 26, 0], [0.14, 20, 0.06], [0.25, 12, 0.105], [0.36, 14, 0.055], [0.44, 12, 0], [0.52, 0, 0], [1, 0, 0]];
+    const at = u => { u = ((u % 1) + 1) % 1; let i = 0; while (tbl[i + 1][0] < u) i++; const [u0, p0, a0] = tbl[i], [u1, p1, a1] = tbl[i + 1], t = (u - u0) / (u1 - u0); return [p0 + (p1 - p0) * t, a0 + (a1 - a0) * t]; };
+    // enkel t.o.v. de ruststand als de voet om de tenen kantelt (hiel omhoog), plus de hoogte in de lucht
+    const foot = (u, sx) => { const [p, air] = at(u), r = p * Math.PI / 180; return [sx * 0.01, 0.092 * Math.sin(r) - 0.139 * Math.cos(r) + 0.139, 0.092 * Math.cos(r) + 0.139 * Math.sin(r) - 0.092 + air, p, 0]; };
+    return [...Array(26).keys()].map(i => {
+      const u = i / 26, w = Math.sin(2 * Math.PI * u);
+      return [u, mk({ pos: [-0.012 * w, -0.012 - 0.006 * Math.abs(Math.cos(2 * Math.PI * u)), 0], root: [2, 0, -1.5 * w],
+        feet: { l: foot(u, -1), r: foot(u + 0.5, 1) }, lArm: [16 * w, 0, 8], rArm: [-16 * w, 0, -8], lFore: [-68 + 6 * w, 0, 0], rFore: [-68 - 6 * w, 0, 0] })];
+    }).concat([[1, null]]).map(([u, p], i, arr) => [u, p || arr[0][1]]);
   })() }
 };

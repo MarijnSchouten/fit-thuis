@@ -313,12 +313,15 @@ export const EX3D = {
     mk({ root: [8, 0, 0], pos: [0, -0.03, 0.02], feet: { l: [0, 0.3], r: [0, -0.32] } }, s({ Arm: [-82, 0, 6], Fore: [-12, 0, 0], Hand: [-70, 0, 0] })),
     mk({ root: [14, 0, 0], pos: [0, -0.07, 0.1], feet: { l: [0, 0.3], r: [0, -0.32] } }, s({ Arm: [-56, 0, 6], Fore: [-82, 0, 0], Hand: [-50, 0, 0] })), 0.08) },
 
-  // staand been en bekken staan stil; de knie buigt eerst (voet komt recht omhoog, niet over de vloer), dan pakt de hand de enkel
-  bovenbeen: { dur: 5.4, view: 'side', floor: false, keys: (() => {
+  // eerst het linkerbeen, daarna het rechterbeen; staand been en bekken staan stil, de knie buigt eerst (voet recht omhoog), dan pakt de hand de enkel
+  bovenbeen: { dur: 11, view: 'side', floor: false, keys: (() => {
     const B = { pos: [0, -0.005, 0], feet: { r: [0, 0] } };
-    const a = mk(B, { rArm: [0, 0, -12] }), m = mk(B, { rArm: [-6, 0, -25], lThigh: [-14, 0, 0], lCalf: [95, 0, 0], lFoot: [15, 0, 0], lArm: [10, 0, -10] });
-    const b = mk(B, { rArm: [-10, 0, -35], rFore: [-10, 0, 0], lThigh: [6, 0, 0], lCalf: [150, 0, 0], lFoot: [40, 0, 0], lArm: [18, 0, -20], lFore: [-5, 0, 0] });
-    return [[0, a], [0.08, a], [0.24, m], [0.38, b], [0.62, b], [0.76, m], [0.92, a], [1, a]];
+    const a = { ...B, rArm: [0, 0, -12] }, m = { ...B, rArm: [-6, 0, -25], lThigh: [-14, 0, 0], lCalf: [95, 0, 0], lFoot: [15, 0, 0], lArm: [10, 0, -10] };
+    const b = { ...B, rArm: [-10, 0, -35], rFore: [-10, 0, 0], lThigh: [6, 0, 0], lCalf: [150, 0, 0], lFoot: [40, 0, 0], lArm: [18, 0, -20], lFore: [-5, 0, 0] };
+    const both = { pos: [0, -0.005, 0], feet: { l: [0, 0], r: [0, 0] } };
+    const L = [[0.04, mk(both)], [0.12, mk(m)], [0.19, mk(b)], [0.4, mk(b)], [0.46, mk(m)], [0.5, mk(both)]];
+    const R = L.map(([t, p], i) => [t + 0.5, i === 0 || i === 5 ? mk(both) : mk(flip([a, m, b, b, m, a][i]))]);
+    return [[0, mk(both)], ...L, ...R.slice(0), [1, mk(both)]].filter((k, i, arr) => i === 0 || k[0] > arr[i - 1][0]);
   })() },
 
   borst: { dur: 4.4, view: 'side', keys: rep(

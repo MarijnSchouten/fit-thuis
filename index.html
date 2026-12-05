@@ -1401,6 +1401,15 @@ function renderHome() {
   const w = buildWorkout(today);
   const st = stats();
   const doneToday = st.days.has(w.key);
+  const resume = loadResume(w.key);
+  let resumeHtml = '';
+  if (resume) {
+    // welke oefening was bezig: tel de fases (voorbereiding, dan per oefening werk en eventueel rust)
+    const flat = resume.parts.flatMap(p => p.steps), stepOf = [0];
+    flat.forEach((st, k) => { stepOf.push(k); if (st.rest && k < flat.length - 1) stepOf.push(k + 1); });
+    const nr = (stepOf[Math.min(resume.i, stepOf.length - 1)] || 0) + 1;
+    resumeHtml = `<div class="banner"><p><b>Je was bezig met de training van vandaag.</b> Je kunt verder bij oefening ${nr} van ${flat.length}: ${esc(EXBY[flat[nr - 1].id].n)}.</p><div class="row"><button class="btn-primary" type="button" id="resume">Verder gaan</button><button class="btn-secondary" type="button" id="resume-new">Opnieuw beginnen</button></div></div>`;
+  }
   const allSteps = w.parts.flatMap(p => p.steps);
   const ws = weekStart(today);
   const name = profile && profile.name ? `, ${esc(profile.name)}` : '';
@@ -1411,6 +1420,7 @@ function renderHome() {
     return `<div class="day${isToday ? ' today' : ''}" title="${esc(plan.name)}"><span class="dn">${DAYSHORT[dow]}</span><span class="dot" style="background:var(--${k})"></span><span class="done">${st.days.has(dayKey(d)) ? '✓' : ''}</span></div>`;
   }).join('');
   view.innerHTML = `
+    ${resumeHtml}
     ${!profile ? `<div class="banner"><p><b>Dit is een voorbeeldtraining op niveau 2.</b> Maak je profiel aan voor een training op jouw niveau.</p><button class="btn-primary" type="button" data-go="profile">Profiel aanmaken</button></div>` : ''}
     <div class="card">
       <p class="eyebrow">${today.toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'})}</p>
@@ -1443,7 +1453,8 @@ function renderHome() {
     </div>
     ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}<p class="muted">Niveaus passen zich automatisch aan op hoe zwaar je de trainingen vindt. Met − en + zet je ze zelf bij. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
   `;
-  $('#start').onclick = () => startPlayer(w);
+  $('#start').onclick = () => { store.set('resume', null); startPlayer(w); };
+  if (resume) { $('#resume').onclick = () => startPlayer(resume.w, resume); $('#resume-new').onclick = () => { store.set('resume', null); startPlayer(w); }; }
   $('#go-progress').onclick = renderProgress;
   if ($('#go-backup')) $('#go-backup').onclick = ev => { ev.preventDefault(); renderProgress(); $('#data').scrollIntoView({block: 'start'}); };
   $('#reshuffle').onclick = () => { store.set('shuffle.' + w.key, store.get('shuffle.' + w.key, 0) + 1); renderHome(); };
@@ -1523,6 +1534,7 @@ function renderProfile() {
 /* ---------- Speler met timer ---------- */
 let player = null, wakeLock = null;
 function stopPlayer() {
+  saveResume();
   if (player) { clearInterval(player.timer); stopAnim(); player = null; }
   document.body.classList.remove('training');
   musicStop();
@@ -1531,7 +1543,22 @@ function stopPlayer() {
 }
 async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 
-function startPlayer(w) {
+/* Tussentijds opslaan: verlaat je de app tijdens een training, dan kun je dezelfde dag verder waar je was. */
+function saveResume() {
+  if (!player) return;
+  const w = player.w;
+  store.set('resume', { key: w.key, focus: w.focus, total: w.total, i: player.i, t: Date.now(),
+    elapsed: Date.now() - player.started, workDone: player.workDone,
+    parts: w.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ id: st.ex.id, dur: st.dur, rest: st.rest, restLabel: st.restLabel || '' })) })) });
+}
+function loadResume(todayKey) {
+  const r = store.get('resume', null);
+  if (!r) return null;
+  if (r.key !== todayKey || Date.now() - r.t > 16 * 3600000 || !r.parts.every(p => p.steps.every(st => EXBY[st.id]))) { store.set('resume', null); return null; }
+  r.w = { key: r.key, focus: r.focus, total: r.total, parts: r.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ ex: EXBY[st.id], dur: st.dur, rest: st.rest, restLabel: st.restLabel })) })) };
+  return r;
+}
+function startPlayer(w, resume) {
   stopPlayer();
   beep(660, 0.05); // ontgrendelt geluid na de klik
   keepAwake();
@@ -1545,7 +1572,10 @@ function startPlayer(w) {
     if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
   });
   player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now()};
-  enterPhase(0);
+  if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; }
+  // na een onderbreking begint de huidige oefening opnieuw, met de aankondiging erbij
+  const ri = resume ? Math.min(resume.i, phases.length - 1) : 0;
+  enterPhase(ri > 0 && phases[ri].type === 'work' && phases[ri - 1].type === 'rest' ? ri - 1 : ri);
   player.timer = setInterval(tick, 200);
 }
 
@@ -1553,6 +1583,7 @@ function enterPhase(i) {
   if (!player) return;
   if (i >= player.phases.length) return finishWorkout(true);
   player.i = i; player.said = {};
+  saveResume();
   const ph = player.phases[i];
   player.end = Date.now() + ph.dur * 1000; player.paused = false;
   musicPause(false); musicPlay(trackFor(ph.step));
@@ -1659,6 +1690,7 @@ function askStop() {
 
 function finishWorkout(complete) {
   const p = player; clearInterval(p.timer); stopAnim(); musicStop(); document.body.classList.remove('training');
+  store.set('resume', null);
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
   const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);
@@ -2026,7 +2058,12 @@ vt.onchange = () => { voiceOn = vt.checked; store.set('voice', voiceOn); if (voi
 $('#nav-profile').onclick = renderProfile;
 $('#nav-progress').onclick = renderProgress;
 $('.brand').style.cursor = 'pointer'; $('.brand').onclick = renderHome;
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && player) keepAwake(); });
+document.addEventListener('visibilitychange', () => {
+  if (!player) return;
+  if (document.visibilityState === 'visible') keepAwake();
+  else { if (!player.paused) togglePause(); saveResume(); } // app verlaten: pauzeren en bewaren
+});
+window.addEventListener('pagehide', saveResume);
 renderHome();
 // Offline gebruik en installeren op het beginscherm
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -102,8 +102,15 @@ function walkPose(F, o = {}) {
     return [t[0], t[1], t[2] - F0Z];
   };
   // bekken zakt zoveel als de paslengte vraagt (benen bijna gestrekt)
-  const half = Math.hypot(F.l.x - F.r.x, F.l.z - F.r.z) / 2, Lg = 0.78, drop = 0.012 + Lg - Math.sqrt(Lg * Lg - Math.min(0.3, Math.max(0, half - 0.1)) ** 2) + Math.abs(F.l.y - F.r.y) * 0.25;
-  return mk({ root: [o.lean || 3, yaw, 0], neck: [-(o.lean || 3) * 0.6, 0, 0], pos: [px, ground - drop - (o.low || 0), pz],
+  // bekken zo hoog als beide (niet-zwaaiende) benen toelaten: heup binnen beenlengte van elke enkel
+  const Lg = 0.775, lifted = o.lift || {};
+  let py = R0Y + ground - 0.012;
+  for (const sd of ['l', 'r']) {
+    if (lifted[sd]) continue;
+    const f = F[sd], hx = px + (sd === 'l' ? 0.09 : -0.09) * lx, hz = pz + (sd === 'l' ? 0.09 : -0.09) * lz, h2 = (f.x - hx) ** 2 + (f.z - hz) ** 2;
+    py = Math.min(py, f.y + 0.1 + Math.sqrt(Math.max(0, Lg * Lg - h2)));
+  }
+  return mk({ root: [o.lean || 3, yaw, 0], neck: [-(o.lean || 3) * 0.6, 0, 0], pos: [px, py - R0Y - (o.low || 0), pz],
     feet: { l: foot('l'), r: foot('r') }, hands: { l: hand('l', 1), r: hand('r', -1), pole: [0.3, 0, -1] } });
 }
 // een reeks passen: ops = [{ step: 'l'|'r', to: {x,z,y,yaw}, t }, { wait: t }]; geeft [tijd, pose]-paren in seconden
@@ -141,12 +148,14 @@ export const EX3D = {
     mk(s(HIPS)),
     mk(s(HIPS), { lThigh: [-88, 0, 2], lCalf: [92, 0, 0], lFoot: [-4, 0, 0], rThigh: [22, 0, -2], rCalf: [92, 0, 0], rFoot: [50, 0, 0], rToe: [-50, 0, 0], pos: [0, 0, 0.25] }), 0.1) },
 
-  step: { dur: 4.4, props: ['step'], view: 'side', keys: [
-    [0, mk(s(HIPS))], [0.08, mk(s(HIPS))],
-    [0.25, mk(s(HIPS), { lThigh: [-62, 0, 0], lCalf: [70, 0, 0], lFoot: [-8, 0, 0], pos: [0, 0, 0.12] })],
-    [0.45, mk(s(HIPS), { g: 0.18, pos: [0, 0, 0.3] })], [0.55, mk(s(HIPS), { g: 0.18, pos: [0, 0, 0.3] })],
-    [0.75, mk(s(HIPS), { rThigh: [22, 0, 0], rCalf: [30, 0, 0], g: 0.18, pos: [0, 0, 0.2] })],
-    [0.92, mk(s(HIPS))], [1, mk(s(HIPS))]] },
+  // step-up op een traptree (18 cm): links op, rechts bij, rechts terug, links terug; elke voet staat vast waar hij neerkomt
+  step: { smooth: true, props: ['step'], view: 'side', floor: false, ...(() => {
+    const W = 0.1, ft = (x, z, y = 0) => ({ x, z, y, yaw: 0 }), Z0 = -0.04, Z1 = 0.36, H = 0.18;
+    const w = walkSeq({ l: ft(W, Z0), r: ft(-W, Z0) }, [{ wait: 0.25 },
+      { step: 'l', to: ft(W, Z1, H), t: 0.9 }, { step: 'r', to: ft(-W, Z1, H), t: 0.9 }, { wait: 0.3 },
+      { step: 'r', to: ft(-W, Z0, 0), t: 0.9 }, { step: 'l', to: ft(W, Z0, 0), t: 0.9 }, { wait: 0.25 }], { at: F => ({ lean: F.l.y !== F.r.y ? 7 : 3 }) });
+    return { dur: w.t, keys: w.keys.map(([t, p]) => [t / w.t, p]) };
+  })() },
 
   brug: { dur: 4, props: ['mat'], view: 'side', keys: rep(
     mk(BACK, s({ Thigh: [-50, 0, 4], Calf: [120, 0, 0], Foot: [5, 0, 0], Arm: [0, 0, 12] })),
@@ -157,9 +166,9 @@ export const EX3D = {
     mk(s({ Arm: [0, 0, 80], Fore: [0, 0, 95], Hand: [0, 0, 0], Clav: [0, 0, 6] })),
     mk(s({ Arm: [0, 0, 150], Fore: [0, 0, 12], Clav: [0, 0, 22] }))) },
 
-  // rechtop; handen draaien een ronde cirkel naast het lichaam (zijaanzicht, kijkend naar rechts: met de klok mee):
-  // omgekeerde richting (Marijn 4-12): onder -> naar je toe -> omhoog -> van je af naar voren -> omlaag
-  roei: { smooth: true, dur: 3.6, view: 'side', bottles: true, keys: loop(...ring([[12, -45], [-25, -15], [-60, -10], [-80, -45], [-30, -130], [20, -100]], 24).reverse()
+  // rechtop; handen draaien een ronde cirkel naast het lichaam (zijaanzicht, kijkend naar rechts: tegen de klok in):
+  // onder -> van je af naar voren -> omhoog -> naar je toe -> omlaag (Marijn 5-12); flessen met de dop naar boven
+  roei: { smooth: true, dur: 3.6, view: 'side', bottles: true, bottleUp: true, keys: loop(...ring([[12, -45], [-25, -15], [-60, -10], [-80, -45], [-30, -130], [20, -100]], 24)
     .map(([a, f]) => mk(s({ Arm: [a, 0, 10], Fore: [f, 0, 0] })))) },
 
   // stoel op zithoogte; handen op de voorrand, voeten vast; armen strekken duwt het lichaam omhoog

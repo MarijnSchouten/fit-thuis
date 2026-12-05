@@ -317,11 +317,18 @@ export async function createPlayer(el, opts = {}) {
   }
   const ro = new ResizeObserver(resize); ro.observe(el); resize();
   let last = performance.now(), raf = 0, asleep = false;
+  // flessen rechtop houden (dop naar boven) bij oefeningen met bottleUp
+  const qh = new THREE.Quaternion();
+  function upright() {
+    if (!cur || !info(cur.id).bottleUp) return;
+    cur.f.model.updateMatrixWorld(true);
+    for (const b of cur.f.bottles) { b.parent.getWorldQuaternion(qh); b.quaternion.copy(qh.invert()); }
+  }
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (!asleep) {
       if (cur && !paused) cur.f.mixer.update(dt * speed);
-      controls.update(); renderer.render(scene, camera);
+      upright(); controls.update(); renderer.render(scene, camera);
     }
     raf = requestAnimationFrame(frame);
   }
@@ -334,9 +341,9 @@ export async function createPlayer(el, opts = {}) {
     setSpeed: s => { speed = s; },
     pause: v => { paused = v; },
     sleep: v => { asleep = !!v; if (!v) resize(); },
-    phase: p => { if (cur) { cur.action.time = p * cur.clip.duration; cur.f.mixer.update(0); } },
+    phase: p => { if (cur) { cur.action.time = p * cur.clip.duration; cur.f.mixer.update(0); upright(); } },
     progress: () => cur ? (cur.action.time % cur.clip.duration) / cur.clip.duration : 0,
-    render: () => renderer.render(scene, camera),
+    render: () => { upright(); renderer.render(scene, camera); },
     canvas: renderer.domElement,
     dispose: () => { cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.domElement.remove(); }
   };

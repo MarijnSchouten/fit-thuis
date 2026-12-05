@@ -198,7 +198,7 @@ export const EX3D = {
     mk({ neck: [0, 18, 0], head: [0, 22, 0] }),
     mk({ neck: [0, -18, 0], head: [0, -22, 0] })) },
 
-  jack: { dur: 1.6, view: 'front', keys: [
+  jack: { dur: 2.4, view: 'front', keys: [
     [0, mk()], [0.12, mk(s({ Thigh: [-8, 0, 0], Calf: [16, 0, 0], Foot: [-8, 0, 0] }))],
     [0.27, mk(s({ Arm: [0, 0, 90], Fore: [0, 0, 0], Thigh: [0, 0, 8], Foot: [0, 0, -8] }), { g: 0.07 })],
     [0.42, mk(s({ Arm: [0, 0, 165], Fore: [0, 0, 5], Thigh: [-8, 0, 14], Calf: [16, 0, 0], Foot: [-8, 0, -14] }))],
@@ -473,5 +473,15 @@ export const EX3D = {
       return [u, mk({ pos: [-0.012 * w, -0.012 - 0.006 * Math.abs(Math.cos(2 * Math.PI * u)), 0], root: [2, 0, -1.5 * w],
         feet: { l: foot(u, -1), r: foot(u + 0.5, 1) }, lArm: [16 * w, 0, 8], rArm: [-16 * w, 0, -8], lFore: [-68 + 6 * w, 0, 0], rFore: [-68 - 6 * w, 0, 0] })];
     }).concat([[1, null]]).map(([u, p], i, arr) => [u, p || arr[0][1]]);
+  })() },
+
+  // schaduwboksen: rustig tempo, strikt om en om links en rechts; vuisten in de dekking bij de kin, romp draait licht mee
+  boksen: { fist: true, dur: 2.8, view: 'quarter', floor: false, keys: (() => {
+    const F = { pos: [0, -0.04, 0], feet: { l: [0.02, 0.12], r: [-0.02, -0.1, 0, 0, -10] } }, pole = [0.7, -1, -0.3];
+    const guard = { l: [0.11, 1.4, 0.2], r: [-0.11, 1.38, 0.16], pole };
+    const g = mk(F, { hands: guard, neck: [-4, 0, 0] });
+    const pl = mk(F, { hands: { ...guard, l: [0.05, 1.36, 0.48] }, ...sp(0, -10, 0), neck: [-4, 10, 0] });
+    const pr = mk(F, { hands: { ...guard, r: [-0.05, 1.35, 0.48] }, ...sp(0, 12, 0), neck: [-4, -12, 0] });
+    return [[0, g], [0.1, g], [0.22, pl], [0.3, pl], [0.45, g], [0.6, g], [0.72, pr], [0.8, pr], [0.95, g], [1, g]];
   })() }
 };

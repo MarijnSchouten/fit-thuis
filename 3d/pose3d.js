@@ -23,13 +23,15 @@ export function pose(p = {}, base = BASE) {
   const o = {};
   for (const k of ORDER) o[k] = (base[k] || [0, 0, 0]).slice();
   if (p.sym) for (const k in p.sym) { o['l' + k] = p.sym[k].slice(); o['r' + k] = mirror(p.sym[k]); }
-  for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'hands', 'palmDown', 'knee', 'level'].includes(k)) o[k] = p[k].slice();
+  for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'hands', 'palmDown', 'knee', 'level', 'roll'].includes(k)) o[k] = p[k].slice();
   o.palmDown = p.palmDown || 0; // 0..1: mate waarin de hand plat ligt (vloeiend overgaan)
   // voeten: [dx, dz, dy, kanteling (+ = hiel omhoog), draai (+ = tenen naar links)] t.o.v. de ruststand
   const F = v => v ? [v[0], v[1], v[2] || 0, v[3] || 0, v[4] || 0] : [NaN, NaN, NaN, NaN, NaN];
   if (p.feet) o.feet = Array.isArray(p.feet) ? p.feet.slice() : [...F(p.feet.l), ...F(p.feet.r)];
   // knie: richting van de knie (graden draai, + = naar links) los van de voetdraai, bv. been gekruist over het andere been
   if (p.knee) o.knee = [p.knee.l ?? NaN, p.knee.r ?? NaN];
+  // roll: voet kantelen om zijn lengteas (graden, + = buitenkant omhoog voor links), bv. buitenkant van de voet op het andere been
+  if (p.roll) o.roll = [p.roll.l || 0, p.roll.r || 0];
   // handen: [x, y, z] in m, t.o.v. de vloer tussen de voeten in rust; elleboog wijst naar pole (lichaamsassen, links; rechts gespiegeld)
   const H = v => v ? [v[0], v[1], v[2]] : [NaN, NaN, NaN];
   if (p.hands) { o.hands = [...H(p.hands.l), ...H(p.hands.r)]; o.elbow = (p.hands.pole || [0.4, -0.2, -1]).slice(); }
@@ -119,7 +121,7 @@ export function applyPose(rig, p, groundY = 0, floorTarget = true) {
   }
   if (p.hands) { armIK(rig, 'l', p.hands.slice(0, 3), p.elbow); armIK(rig, 'r', p.hands.slice(3, 6), [-p.elbow[0], p.elbow[1], p.elbow[2]]); }
   if (p.palmDown > 0.001) { palmDown(rig, 'l', p.palmDown); palmDown(rig, 'r', p.palmDown); }
-  if (p.feet) { legIK(rig, 'l', p.feet.slice(0, 5), p.knee && p.knee[0]); legIK(rig, 'r', p.feet.slice(5, 10), p.knee && p.knee[1]); }
+  if (p.feet) { legIK(rig, 'l', p.feet.slice(0, 5), p.knee && p.knee[0], p.roll && p.roll[0]); legIK(rig, 'r', p.feet.slice(5, 10), p.knee && p.knee[1], p.roll && -p.roll[1]); }
   if (floorTarget) {
     let min = Infinity; const v = new THREE.Vector3();
     for (const [b, m] of rig.ground) { b.getWorldPosition(v); min = Math.min(min, v.y - m); }
@@ -173,7 +175,7 @@ function twoBone(b1, b2, b3, T, pole) {
   aimBone(b1, K.clone().sub(H), K2.clone().sub(H));
   const K3 = W(b2), A3 = W(b3); aimBone(b2, A3.clone().sub(K3), T.clone().sub(K3));
 }
-function legIK(rig, sd, off, knee) {
+function legIK(rig, sd, off, knee, roll) {
   if (Number.isNaN(off[0])) return;
   const th = rig.bones[sd + 'Thigh'], ca = rig.bones[sd + 'Calf'], ft = rig.bones[sd + 'Foot'];
   const T = rig.foot0[sd].clone().addScaledVector(rig.ax[0], off[0]).addScaledVector(rig.ax[2], off[1]).addScaledVector(rig.ax[1], off[2] || 0);
@@ -181,7 +183,8 @@ function legIK(rig, sd, off, knee) {
   const pitchAx = rig.ax[0].clone().applyQuaternion(yaw), pitch = new THREE.Quaternion().setFromAxisAngle(pitchAx, (off[3] || 0) * D);
   const kq = (knee === undefined || Number.isNaN(knee)) ? yaw : new THREE.Quaternion().setFromAxisAngle(rig.ax[1], knee * D);
   twoBone(th, ca, ft, T, rig.ax[2].clone().applyQuaternion(kq));
-  const w = pitch.multiply(yaw).multiply(rig.rest[sd + 'Foot']);
+  const rq = new THREE.Quaternion().setFromAxisAngle(rig.ax[2].clone().applyQuaternion(yaw), (roll || 0) * D);
+  const w = rq.multiply(pitch).multiply(yaw).multiply(rig.rest[sd + 'Foot']);
   ft.quaternion.copy(ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); ft.updateMatrixWorld(true);
 }
 function armIK(rig, sd, at, pole) {

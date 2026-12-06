@@ -549,7 +549,7 @@ export const EX3D = {
 
   // billenrek (figuur 4): linkerenkel rust op het rechterbovenbeen, tenen naar rechts, linkerknie naar buiten; met rechte rug voorover buigen
   billen: { dur: 5, props: ['chair-seat'], view: 'front', floor: false, keys: (() => {
-    const seat = { pos: [0, -0.385, 0], feet: { r: [-0.03, 0.4], l: [-0.2, 0.35, 0.5, 0, -80] }, knee: { l: 75 } };
+    const seat = { pos: [0, -0.385, 0], feet: { r: [-0.03, 0.4], l: [-0.2, 0.35, 0.5, 0, 0] }, knee: { l: 75 }, roll: { l: -90 } };
     const a = mk(seat, { hands: { l: [0.2, 0.62, 0.42], r: [-0.05, 0.6, 0.44], pole: [0.6, -0.2, -1] } });
     const b = mk(seat, sp(11), { neck: [-14, 0, 0], hands: { l: [0.2, 0.6, 0.47], r: [-0.05, 0.58, 0.48], pole: [0.6, -0.2, -1] } });
     return rep(a, b, 0.1);

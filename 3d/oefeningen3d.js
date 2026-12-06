@@ -304,9 +304,21 @@ export const EX3D = {
       hands: { l: [0.2 + dx * 0.9, hy - 0.012 * c, -0.01 + dz * 0.9], r: [-0.2 + dx * 0.9, hy + 0.012 * c, -0.01 + dz * 0.9], pole: [1, 0, -0.7] } });
   })) },
 
-  hamstring: { dur: 5, props: ['chair-seat'], view: 'side', floor: false, keys: rep(
-    mk(s({ Thigh: [-88, 0, 6], Calf: [88, 0, 0], Arm: [-30, 0, 6], Fore: [-30, 0, 0] }), { lCalf: [4, 0, 0], lFoot: [-25, 0, 0], lThigh: [-80, 0, 4], pos: [0, -0.385, 0] }),
-    mk(s({ Thigh: [-88, 0, 6], Calf: [88, 0, 0], Arm: [-62, 0, 6], Fore: [-10, 0, 0] }), { lCalf: [4, 0, 0], lFoot: [-25, 0, 0], lThigh: [-80, 0, 4], pos: [0, -0.385, 0], spine: [14, 0, 0], spine1: [12, 0, 0], spine2: [8, 0, 0], neck: [-12, 0, 0] }), 0.08) },
+  // hamstringrek zittend: één been gestrekt met de hiel op de grond (tenen omhoog), met rechte rug voorover; halverwege het andere been
+  hamstring: { dur: 12, props: ['chair-seat'], view: 'side', floor: false, keys: (() => {
+    const seat = { pos: [0, -0.385, 0] }, bent = [0.02, 0.4];
+    const both = { ...seat, feet: { l: bent, r: [-0.02, 0.4] }, sym: { Arm: [-30, 0, 6], Fore: [-30, 0, 0] } };
+    const half = { ...seat, feet: { l: [0.0, 0.58, 0.06, -10], r: [-0.02, 0.4] }, sym: { Arm: [-30, 0, 6], Fore: [-30, 0, 0] } };
+    const out = { ...seat, feet: { l: [0.0, 0.64, -0.012, -32], r: [-0.02, 0.4] }, sym: { Arm: [-32, 0, 6], Fore: [-30, 0, 0] } };
+    const lean = { ...out, ...sp(14, 0, 0), neck: [-14, 0, 0], sym: { Arm: [-62, 0, 6], Fore: [-10, 0, 0] } };
+    const seq = [both, half, out, lean, lean, out, half];
+    const T = [0, 0.04, 0.08, 0.16, 0.36, 0.42, 0.46];
+    const keys = [];
+    T.forEach((t, i) => keys.push([t, mk(seq[i])]));
+    T.forEach((t, i) => keys.push([t + 0.5, mk(i === 0 ? both : flip(seq[i]))]));
+    keys.push([1, mk(both)]);
+    return keys;
+  })() },
 
   // voorste been gebogen, achterste been gestrekt; beide voeten blijven plat op de grond, handen tegen de muur
   kuitrek: { dur: 5, props: ['wall'], view: 'side', keys: rep(

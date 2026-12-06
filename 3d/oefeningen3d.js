@@ -290,8 +290,18 @@ export const EX3D = {
 
   // handen en de voet van het gestrekte been blijven op de grond; de knie komt naar de borst zonder de vloer te raken
   mountain: { smooth: true, dur: 2.6, props: ['mat'], view: 'side', floor: false, keys: (() => {
-    const B = { root: [69, 0, 0], neck: [-20, 0, 0], pos: [0, -0.5, 0], palmDown: 1 }, S = s({ Arm: [-69, 0, 4], Fore: [0, 0, 0], Hand: [-70, 0, 0], Foot: [40, 0, 0], Toe: [-60, 0, 0] });
-    return alt(mk(B, S), mk(B, S, { lThigh: [-128, 0, 4], lCalf: [128, 0, 0], lFoot: [20, 0, 0] }), mk(B, S, { rThigh: [-128, 0, -4], rCalf: [128, 0, 0], rFoot: [20, 0, 0] }));
+    // plankhouding met het bekken iets hoger (ruimte voor de knie): handen en voeten met IK op de mat; de knie komt naar de borst en de voet blijft boven de mat
+    const pole = [0.6, 0, -1], HD = { l: [0.25, 0.042, 0.4], r: [-0.25, 0.042, 0.4], pole };
+    const ZB = -0.84, back = sd => [sd === 'l' ? -0.02 : 0.02, ZB, 0.0, 110];
+    const B = (l, r) => mk({ root: [82, 0, 0], neck: [-28, 0, 0], pos: [0, -0.4, -0.125], kneeMin: 0.075, palmDown: 1, hands: HD, feet: { l, r } }, s({ Toe: [-50, 0, 0] }));
+    const swing = (sd, u) => { // u: 0 achter -> 1 knie bij de borst
+      const z = ZB + 0.76 * u, y = 0.1 * Math.sin(Math.PI * Math.min(1, u * 1.15)) + 0.09 * u, pt = 110 - 80 * u;
+      return [sd === 'l' ? -0.02 : 0.02, z, y, pt];
+    };
+    const keys = [], N = 6;
+    for (let k = 0; k <= N; k++) { const u = Math.sin(Math.PI * k / N); keys.push([0.5 * k / N, B(swing('l', u), back('r'))]); }
+    for (let k = 1; k <= N; k++) { const u = Math.sin(Math.PI * k / N); keys.push([0.5 + 0.5 * k / N, B(back('l'), swing('r', u))]); }
+    return keys;
   })() },
 
   koord: { pingpong: true, dur: 4.2, props: ['line'], view: 'quarter', keys: lineWalk({ Arm: [0, 0, 70] }) },

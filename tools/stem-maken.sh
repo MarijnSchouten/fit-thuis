@@ -91,7 +91,7 @@ oef-boksen	Schaduwboksen.
 oef-jack	Jumping jack.
 oef-knieelleboog	Knie naar elleboog.
 oef-schaats	Schaatspas.
-oef-wandelen	Snelwandelen in huis.
+oef-wandelen	Stappen heen en terug.
 oef-trap	Traplopen.
 oef-mountain	Mountain climbers.
 oef-burpee	Burpee.
@@ -109,7 +109,7 @@ oef-hamstring	Hamstringrek.
 oef-kuitrek	Kuitrek tegen muur.
 oef-bovenbeen	Bovenbeenrek staand.
 oef-borst	Borst openen.
-oef-katkoe	Kat-koe.
+oef-katkoe	Kat koe.
 oef-adem	Rustige buikademhaling.
 oef-zijplank	Zijplank.
 oef-rugstrek	Rugstrekken.
@@ -152,7 +152,7 @@ uitleg-boksen	Stoot afwisselend je armen naar voren, licht verend in je knieën.
 uitleg-jack	Spreid je benen en breng tegelijk je armen omhoog. Terug naar het midden en herhaal.
 uitleg-knieelleboog	Breng je knie omhoog naar de tegenovergestelde elleboog.
 uitleg-schaats	Stap of spring zijwaarts over, licht voorovergebogen, alsof je schaatst.
-uitleg-wandelen	Loop stevig door, in de gang of een rondje door de kamer.
+uitleg-wandelen	Stap stevig drie passen naar voren en drie passen terug, met actieve armzwaai. Een meter ruimte is genoeg.
 uitleg-trap	Loop de trap op en af, met de leuning binnen bereik.
 uitleg-mountain	Handen onder je schouders, lichaam in één lijn. Trek afwisselend je knieën naar je borst.
 uitleg-burpee	Zak door je knieën, handen op de grond, stap of spring naar een plank en kom weer omhoog.

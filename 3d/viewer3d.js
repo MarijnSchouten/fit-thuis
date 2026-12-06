@@ -17,8 +17,7 @@ export const MIXAMO = {
 // oefeningen met opgenomen beweging uit de CMU-database (vrij te gebruiken): id -> opties
 export const CMU = {
   knieheffen: { view: 'quarter', inPlace: true },
-  boksen: { view: 'quarter', inPlace: true, pingpong: true, fist: true, noYaw: true },
-  wandelen: { view: 'side', inPlace: true, noYaw: true, fix: { neck: [0, 0, 0], head: [0, 0, 0] }, damp: { Foot: 0.45, Toe0: 0.3, Spine: 0.4, Spine1: 0.4, Spine2: 0.4 } }
+  // wandelen: nu eigen animatie (stappen vooruit en achteruit), zie oefeningen3d.js
 };
 
 const Q = THREE.Quaternion, V = THREE.Vector3;
@@ -260,7 +259,7 @@ export async function createPlayer(el, opts = {}) {
   }
   async function buildClip(f, id) {
     let clip;
-    if (EX3D[id] && !CMU[id]) { clip = makeClip(f.rig, EX3D[id], id); if (EX3D[id].bottles) makeFists(f, clip, 1.05); }
+    if (EX3D[id] && !CMU[id]) { clip = makeClip(f.rig, EX3D[id], id); if (EX3D[id].bottles) makeFists(f, clip, 1.05); else if (EX3D[id].fist) makeFists(f, clip); }
     else if (MIXAMO[id]) {
       const m = MIXAMO[id];
       if (!anims[m.anim]) anims[m.anim] = await loadGLB('anim-' + m.anim);

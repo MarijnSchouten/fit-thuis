@@ -1,7 +1,7 @@
 /* Fit Thuis service worker: de app werkt ook zonder internet.
    Pagina: eerst netwerk (altijd de nieuwste versie), anders uit de cache.
    Overige bestanden (3D, muziek, three.js, lettertypen): uit de cache en op de achtergrond bijwerken. */
-const CACHE = 'fit-thuis-v8';
+const CACHE = 'fit-thuis-v9';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
@@ -13,6 +13,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (!['http:', 'https:'].includes(url.protocol)) return;
   if (req.cache === 'no-store' || /\/(auth|rest)\/v1\//.test(url.pathname)) return; // synchronisatie (Supabase) nooit uit de cache
+  if (url.pathname.endsWith('.shortcut')) return; // snelkoppeling altijd vers downloaden, nooit als pagina cachen
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', cp)); return r; })
       .catch(() => caches.match('./index.html')));

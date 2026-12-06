@@ -1946,16 +1946,23 @@ function renderProgress(keep) {
       <h2>Apple Gezondheid</h2>
       <p class="muted">Een website kan niet zelf in Apple Gezondheid schrijven. Met een snelkoppeling op je iPhone lukt het wel: na elke training tik je op "In Apple Gezondheid zetten" en de training komt met duur en geschatte kilocalorieën in Gezondheid, en daarmee ook in je Activiteit-ringen.</p>
       <label class="toggle"><input type="checkbox" id="health" ${health ? 'checked' : ''}> Knop voor Apple Gezondheid tonen</label>
-      <details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Snelkoppeling maken (eenmalig, 2 minuten)</summary>
+      <h3 style="margin:14px 0 6px">Snelkoppeling installeren (eenmalig)</h3>
+      <ol class="howto">
+        <li>Open deze pagina op je <b>iPhone</b> in Safari en tik op de knop hieronder. Kies <b>Download</b>.</li>
+        <li>Open de download (pijltje in de adresbalk, of de app <b>Bestanden</b> &gt; Downloads) en tik op <b>Fit Thuis.shortcut</b>. De app <b>Opdrachten</b> opent; tik op <b>Voeg opdracht toe</b>.</li>
+        <li>Zet hierboven <i>Knop voor Apple Gezondheid tonen</i> aan. Tik na een training op <b>In Apple Gezondheid zetten</b>; de eerste keer vraagt je iPhone toestemming voor Gezondheid. Kies <b>Sta toe</b>.</li>
+      </ol>
+      <div class="row" style="margin-top:10px"><a class="btn btn-secondary" href="snelkoppeling/Fit-Thuis.shortcut" download="Fit Thuis.shortcut">Snelkoppeling "Fit Thuis" downloaden</a></div>
+      <p class="muted" style="font-size:.92rem">De training komt in Gezondheid als <i>Functionele krachttraining</i>, met begintijd, duur en geschatte kilocalorieën. Liever een ander type? Open de opdracht in Opdrachten en tik op het type. Kilocalorieën zijn een schatting op basis van duur, zwaarte en je gewicht (${bodyWeight() ? bodyWeight().toString().replace('.', ',') + ' kg' : 'vul je gewicht in voor een betere schatting'}).</p>
+      <details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Lukt installeren niet? Zelf maken (2 minuten)</summary>
         <ol class="howto">
           <li>Open de app <b>Opdrachten</b> (Shortcuts) op je iPhone en tik op <b>+</b>.</li>
           <li>Noem de opdracht precies <b>Fit Thuis</b>.</li>
           <li>Voeg de taak <b>Haal woordenboek op uit invoer</b> toe (Get Dictionary from Input), met als invoer <i>Invoer opdracht</i>. Tik bij de opdracht op het i-symbool en zet <i>Ontvang tekst</i> aan.</li>
-          <li>Voeg <b>Haal woordenboekwaarde op</b> toe voor sleutel <b>minuten</b>, en nog een keer voor sleutel <b>kcal</b>.</li>
-          <li>Voeg <b>Registreer training</b> toe (Log Workout): kies als type bijvoorbeeld <i>Functionele krachttraining</i>, vul bij duur de waarde <i>minuten</i> in en bij energie <i>kcal</i>.</li>
-          <li>Klaar. Tik in Fit Thuis na een training op de knop; de eerste keer vraagt je iPhone om toestemming voor Gezondheid.</li>
+          <li>Voeg <b>Haal woordenboekwaarde op</b> toe voor sleutel <b>minuten</b>, nog een keer voor <b>kcal</b> en een keer voor <b>start</b>.</li>
+          <li>Voeg <b>Registreer training</b> toe (Log Workout): kies als type <i>Functionele krachttraining</i>, vul bij datum de waarde <i>start</i> in, bij duur <i>minuten</i> en bij energie <i>kcal</i>.</li>
+          <li>Klaar. Tik in Fit Thuis na een training op de knop.</li>
         </ol>
-        <p class="muted" style="font-size:.92rem">De app stuurt ook <b>start</b> (begintijd) en <b>naam</b> mee, als je die wilt gebruiken. Kilocalorieën zijn een schatting op basis van duur, zwaarte en je gewicht (${bodyWeight() ? bodyWeight().toString().replace('.', ',') + ' kg' : 'vul je gewicht in voor een betere schatting'}).</p>
       </details>
     </div>
     <div class="card">

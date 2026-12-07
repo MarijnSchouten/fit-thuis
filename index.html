@@ -1129,6 +1129,45 @@ const lvl = cat => P().levels[CATKEY[cat]] || 2;
 const bonus = cat => (P().bonus || {})[CATKEY[cat]] || 0;
 
 /* ---------- Training samenstellen ---------- */
+// Oefeningen die varianten van dezelfde beweging zijn. Die komen nooit direct na elkaar,
+// net zo min als twee keer dezelfde oefening.
+const FAMILY = {
+  stoel:'opstaan', squat:'opstaan', muurzit:'opstaan', opstalopen:'opstaan',
+  kuit:'kuit', kuitrek:'kuit',
+  plank:'plank', zijplank:'plank', pushup:'plank', mountain:'plank', burpee:'plank',
+  marcheren:'knie', knieheffen:'knie', knieelleboog:'knie',
+  staptik:'zijstap', schaats:'zijstap',
+  step:'trap', trap:'trap',
+  draaien:'draai', rugdraai:'draai',
+  roei:'schouderblad', schouderblad:'schouderblad',
+  kever:'benenrug', beenheffen:'benenrug',
+  katkoe:'handknie', vogelhond:'handknie'
+};
+const fam = e => FAMILY[e.id] || e.id;
+// Zet de oefeningen per groep in een volgorde zonder twee gelijke of verwante oefeningen na elkaar.
+// prev = de oefening die er direct voor komt (einde vorig deel); cyclic = bij meerdere rondes
+// volgt de eerste oefening weer op de laatste. De groepen zelf blijven in hun volgorde.
+// De oorspronkelijke volgorde gaat voor als die al goed is; lukt het niet, dan blijft die staan.
+function arrange(groups, prev, cyclic) {
+  const res = [], left = groups.map(g => g.slice());
+  let budget = 50000;
+  const ok = (a, b) => !a || !b || fam(a) !== fam(b);
+  const go = gi => {
+    if (--budget < 0) return false;
+    while (gi < left.length && !left[gi].length) gi++;
+    if (gi === left.length) return !cyclic || res.length < 2 || ok(res[res.length - 1], res[0]);
+    const g = left[gi];
+    for (let i = 0; i < g.length; i++) {
+      const e = g[i];
+      if (!ok(res.length ? res[res.length - 1] : prev, e)) continue;
+      g.splice(i, 1); res.push(e);
+      if (go(gi)) return true;
+      res.pop(); g.splice(i, 0, e);
+    }
+    return false;
+  };
+  return go(0) ? res : groups.flat();
+}
 function buildWorkout(date) {
   const key = dayKey(date);
   const shuffle = store.get('shuffle.' + key, 0);
@@ -1137,11 +1176,15 @@ function buildWorkout(date) {
   const goals = new Set(goalList());
   const used = new Set();
   const pick = (cat, n, pool) => {
-    const cands = (pool || EX.filter(e => e.c === cat)).map(e => typeof e === 'string' ? EXBY[e] : e)
+    const cands = [...new Set((pool || EX.filter(e => e.c === cat)).map(e => typeof e === 'string' ? EXBY[e] : e))]
       .filter(e => !used.has(e.id) && e.id !== 'adem' && (!e.min || lvl(e.c) >= e.min) && (!e.max || lvl(e.c) <= e.max));
     cands.forEach(e => e._k = (usage[e.id] || 0) + rng() * 2 * 86400000);
     cands.sort((a, b) => a._k - b._k);
-    const out = cands.slice(0, n); out.forEach(e => used.add(e.id)); return out;
+    // Liefst geen twee varianten van dezelfde beweging in één blok; alleen als er te weinig keus is.
+    const fams = new Set(), out = [];
+    cands.forEach(e => { if (out.length < n && !fams.has(fam(e))) { out.push(e); fams.add(fam(e)); } });
+    cands.forEach(e => { if (out.length < n && !out.includes(e)) out.push(e); });
+    out.forEach(e => used.add(e.id)); return out;
   };
   const parts = [];
   // Warming-up
@@ -1151,20 +1194,23 @@ function buildWorkout(date) {
   // Kern
   if (plan.recovery) {
     const extra = pick('souplesse', 4, STRETCH.concat(['katkoe']));
-    parts.push({label:'Rustige beweging', steps: extra.map(e => ({ex:e, dur:45, rest:10}))});
+    parts.push({label:'Rustige beweging', steps: arrange([extra], warm[warm.length - 1]).map(e => ({ex:e, dur:45, rest:10}))});
   } else {
-    const chosen = [];
+    const groups = [];
     let krachtPlus = goals.has('sterk') ? 1 : 0;
     plan.blocks.forEach(([cat, n]) => {
       let m = n;
       if (CATKEY[cat] === 'kracht' && krachtPlus) { m += krachtPlus; krachtPlus = 0; }
       if (cat === 'cardio' && goals.has('fit')) m += 1;
-      chosen.push(...pick(cat, m, cat === 'souplesse' ? EX.filter(e => e.c === 'souplesse' && !WARM.includes(e.id)) : null));
+      groups.push(pick(cat, m, cat === 'souplesse' ? EX.filter(e => e.c === 'souplesse' && !WARM.includes(e.id)) : null));
     });
     // Afvallen: op krachtdagen een extra conditieoefening om de ronde af te sluiten
-    if (goals.has('afvallen') && plan.blocks.some(([c]) => CATKEY[c] === 'kracht')) chosen.push(...pick('cardio', 1));
+    if (goals.has('afvallen') && plan.blocks.some(([c]) => CATKEY[c] === 'kracht')) groups.push(pick('cardio', 1));
     // Sportieve niveaus: een extra ronde op dagen met meerdere rondes
     const rounds = plan.rounds + (plan.rounds >= 2 && Math.max(...plan.blocks.map(([c]) => lvl(c))) >= 4 ? 1 : 0);
+    // Volgorde: niet dezelfde of een verwante oefening na elkaar, ook niet na de warming-up
+    // en niet van het einde van een ronde naar het begin van de volgende.
+    const chosen = arrange(groups, warm[warm.length - 1], rounds > 1);
     for (let r = 1; r <= rounds; r++) {
       const steps = chosen.map(e => {
         const k = CATKEY[e.c], L = lvl(e.c);
@@ -1181,7 +1227,8 @@ function buildWorkout(date) {
   // Cooling-down
   const soepel = goals.has('soepel');
   const cool = pick('souplesse', soepel ? 5 : 4, STRETCH.filter(id => !used.has(id)));
-  const coolSteps = cool.map(e => ({ex:e, dur: soepel ? 50 : 40, rest:5}));
+  const lastSteps = parts[parts.length - 1].steps;
+  const coolSteps = arrange([cool], lastSteps[lastSteps.length - 1].ex).map(e => ({ex:e, dur: soepel ? 50 : 40, rest:5}));
   coolSteps.push({ex:EXBY.adem, dur:60, rest:0});
   parts.push({label:'Cooling-down', steps: coolSteps});
   // Overgangen tussen delen

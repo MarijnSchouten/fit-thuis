@@ -23,7 +23,7 @@ export function pose(p = {}, base = BASE) {
   const o = {};
   for (const k of ORDER) o[k] = (base[k] || [0, 0, 0]).slice();
   if (p.sym) for (const k in p.sym) { o['l' + k] = p.sym[k].slice(); o['r' + k] = mirror(p.sym[k]); }
-  for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'hands', 'palmDown', 'knee', 'level', 'roll'].includes(k)) o[k] = p[k].slice();
+  for (const k in p) if (!['pos', 'sym', 'g', 'feet', 'hands', 'palmDown', 'knee', 'level', 'roll', 'kneeMin'].includes(k)) o[k] = p[k].slice();
   o.palmDown = p.palmDown || 0; // 0..1: mate waarin de hand plat ligt (vloeiend overgaan)
   // voeten: [dx, dz, dy, kanteling (+ = hiel omhoog), draai (+ = tenen naar links)] t.o.v. de ruststand
   const F = v => v ? [v[0], v[1], v[2] || 0, v[3] || 0, v[4] || 0] : [NaN, NaN, NaN, NaN, NaN];
@@ -43,6 +43,7 @@ export function pose(p = {}, base = BASE) {
   o.pos = (p.pos || [0, 0, 0]).slice();
   o.g = p.g || 0;
   if (p.level) o.level = 1;
+  if (p.kneeMin) o.kneeMin = p.kneeMin; // knie (botpunt) minstens zo hoog boven de vloer: voet gaat zo nodig omhoog
   return o;
 }
 const lerp = (a, b, t) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], t)) : a + (b - a) * t;
@@ -121,7 +122,18 @@ export function applyPose(rig, p, groundY = 0, floorTarget = true) {
   }
   if (p.hands) { armIK(rig, 'l', p.hands.slice(0, 3), p.elbow); armIK(rig, 'r', p.hands.slice(3, 6), [-p.elbow[0], p.elbow[1], p.elbow[2]]); }
   if (p.palmDown > 0.001) { palmDown(rig, 'l', p.palmDown); palmDown(rig, 'r', p.palmDown); }
-  if (p.feet) { legIK(rig, 'l', p.feet.slice(0, 5), p.knee && p.knee[0], p.roll && p.roll[0]); legIK(rig, 'r', p.feet.slice(5, 10), p.knee && p.knee[1], p.roll && -p.roll[1]); }
+  if (p.feet) for (const [sd, i] of [['l', 0], ['r', 5]]) {
+    const off = p.feet.slice(i, i + 5), kn = p.knee && p.knee[i ? 1 : 0], rl = p.roll && (i ? -p.roll[1] : p.roll[0]);
+    legIK(rig, sd, off, kn, rl);
+    // knie niet door de vloer: til de enkel op tot de knie hoog genoeg staat
+    // knie niet door de vloer: draai de knie geleidelijk naar buiten (zoals bij lange bovenbenen) tot hij hoog genoeg staat
+    let ky0 = (kn === undefined || Number.isNaN(kn)) ? (off[4] || 0) : kn;
+    for (let it = 0; p.kneeMin && !Number.isNaN(off[0]) && it < 12; it++) {
+      const ky = bones[sd + 'Calf'].getWorldPosition(new THREE.Vector3()).y;
+      if (ky >= p.kneeMin) break;
+      ky0 += sd === 'l' ? 7 : -7; legIK(rig, sd, off, ky0, rl);
+    }
+  }
   if (floorTarget) {
     let min = Infinity; const v = new THREE.Vector3();
     for (const [b, m] of rig.ground) { b.getWorldPosition(v); min = Math.min(min, v.y - m); }

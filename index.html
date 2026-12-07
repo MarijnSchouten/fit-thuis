@@ -1526,7 +1526,7 @@ function renderProfile() {
   const p = profile || {};
   const a = p.answers || {};
   const radios = (name, opts, val) => `<div class="choices">${opts.map((o, i) => `<label><input type="radio" name="${name}" id="${name}-${i}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''} required> ${o}</label>`).join('')}</div>`;
-  view.innerHTML = `
+  view.innerHTML = `${profile ? '' : syncCard()}
     <form class="card" id="pf">
       <h1>${profile ? 'Profiel aanpassen' : 'Profiel aanmaken'}</h1>
       <p class="muted">Met deze vragen bepaalt de app je startniveau voor kracht, conditie, balans en souplesse.</p>
@@ -1553,7 +1553,7 @@ function renderProfile() {
         <button class="btn-primary" type="submit">Opslaan</button>
         <button class="btn-secondary" type="button" id="pf-cancel">Terug</button>
       </div>
-    </form>${syncCard()}`;
+    </form>${profile ? syncCard() : ''}`;
   wireSyncCard(renderProfile);
   $('#pf-cancel').onclick = renderHome;
   $('#pf').querySelectorAll('input[name="stem"]').forEach(r => r.onchange = () => { store.set('stem', r.value); hush(); const w = voiceOn; voiceOn = true; ctx(); stemPreload(); say([S.aan]); voiceOn = w; });
@@ -2096,8 +2096,20 @@ async function syncFromLink() {
   try { const r = await fetch(SUPA_URL + '/auth/v1/user', { cache: 'no-store', headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + j.access_token } }); if (r.ok) j.user = await r.json(); } catch (e) {}
   syncSaveSession(j); await syncNow(); profile = store.get('profile', null); history = store.get('history', []); renderProfile(); return true;
 }
+// Inloggen met de code uit de e-mail, of met de gekopieerde link uit de e-mail. Dat laatste is nodig voor
+// de app op het beginscherm van een iPhone/iPad: tikken op de link opent Safari, en Safari bewaart zijn
+// gegevens los van de beginscherm-app. Daarom: link kopiëren (lang indrukken) en hier plakken.
+const standalone = () => matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
+function syncParseInput(txt) {
+  txt = (txt || '').trim();
+  const m = txt.match(/[?&#]token=([^&#\s]+)/);
+  if (m) { const ty = (txt.match(/[?&#]type=([a-z_]+)/) || [])[1]; return { token_hash: decodeURIComponent(m[1]), type: ty === 'signup' || ty === 'invite' ? ty : 'magiclink' }; }
+  const code = txt.replace(/\D/g, '');
+  return code.length >= 6 ? { code } : null;
+}
 async function syncVerify(email, token) {
-  const j = await supa('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email, token }) }, false);
+  const body = typeof token === 'object' && token.token_hash ? { type: token.type, token_hash: token.token_hash } : { type: 'email', email, token: typeof token === 'object' ? token.code : token };
+  const j = await supa('/auth/v1/verify', { method: 'POST', body: JSON.stringify(body) }, false);
   syncSaveSession(j); await syncNow();
 }
 function syncLocal() { const d = {}; SYNC_KEYS.forEach(k => { const v = store.get(k, null); if (v != null) d[k] = v; }); return d; }
@@ -2109,7 +2121,9 @@ async function syncNow() {
     const rows = await supa('/rest/v1/fit_data?select=data');
     syncing = true;
     let r = { added: 0, profileTaken: false };
-    try { if (rows && rows[0] && rows[0].data) r = mergeData(rows[0].data); } finally { syncing = false; }
+    // Eerste keer op dit apparaat: het profiel uit de cloud gaat voor, ook als hier al een (nieuwer) profiel
+    // is ingevuld. Zo overschrijft een nieuw of leeg apparaat nooit wat er al in de cloud staat.
+    try { if (rows && rows[0] && rows[0].data) r = mergeData(rows[0].data, { cloudFirst: !store.get('lastSync', null) }); } finally { syncing = false; }
     const ses = syncSession();
     await supa('/rest/v1/fit_data?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: ses.id, data: syncLocal(), updated_at: new Date().toISOString() }) });
     store.set('lastSync', Date.now());
@@ -2125,16 +2139,16 @@ function onSynced() { if (view.querySelector('#pf')) return; if (view.querySelec
 function syncCard() {
   if (!syncOn()) return '';
   const ses = syncSession(), last = store.get('lastSync', null);
-  return `<div class="card" id="sync"><h2>Synchroniseren tussen apparaten</h2>${ses ? `
+  return `<div class="card" id="sync"><h2>${!ses && !profile ? 'Al een profiel op een ander apparaat? Log eerst in' : 'Synchroniseren tussen apparaten'}</h2>${ses ? `
     <p>Ingelogd als <b>${esc(ses.email || '')}</b>. Je profiel en trainingen worden automatisch bijgewerkt op al je apparaten.</p>
     <p class="muted">${last ? 'Laatst gesynchroniseerd: ' + new Date(last).toLocaleString('nl-NL', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'Nog niet gesynchroniseerd.'}</p>
     <p id="sync-msg" class="note" hidden></p>
     <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button></div>` : `
-    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig.</p>
+    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig.</p>${standalone() ? '<p class="muted">Je gebruikt de app vanaf het beginscherm: tik in de mail <b>niet</b> op de link, maar houd hem ingedrukt, kies <b>Kopieer link</b> en plak hem hieronder.</p>' : ''}
     <div class="field"><label for="sync-email">E-mailadres</label><input type="email" id="sync-email" autocomplete="email" inputmode="email" value="${esc(store.get('syncEmail', ''))}"></div>
-    <div class="field" id="sync-code-f" hidden><label for="sync-code">Code uit de e-mail</label><input type="text" id="sync-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+    <div class="field" id="sync-code-f"${store.get('syncEmail', '') ? '' : ' hidden'}><label for="sync-code">Code of gekopieerde link uit de e-mail</label><input type="text" id="sync-code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Plak hier de link of typ de code"><button class="btn-quiet" type="button" id="sync-paste" style="margin-top:.4rem">Plakken</button></div>
     <p id="sync-msg" class="note" hidden></p>
-    <div class="row"><button class="btn-primary" type="button" id="sync-send">Stuur code</button><button class="btn-primary" type="button" id="sync-go" hidden>Inloggen</button></div>`}</div>`;
+    <div class="row"><button class="btn-primary" type="button" id="sync-send">Stuur code</button><button class="btn-primary" type="button" id="sync-go"${store.get('syncEmail', '') ? '' : ' hidden'}>Inloggen</button></div>`}</div>`;
 }
 function wireSyncCard(rerender) {
   const box = $('#sync'); if (!box) return;
@@ -2144,20 +2158,21 @@ function wireSyncCard(rerender) {
   if ($('#sync-send')) $('#sync-send').onclick = async () => {
     const email = $('#sync-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Vul een geldig e-mailadres in.');
     store.set('syncEmail', email); msg('Code versturen…');
-    try { await syncSendCode(email); msg('Er is een e-mail naar ' + email + ' gestuurd. Klik op de link in de mail, of vul de code hieronder in als je die kreeg.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
+    try { await syncSendCode(email); msg(standalone() ? 'Er is een e-mail naar ' + email + ' gestuurd. Tik niet op de link (die opent Safari), maar houd hem ingedrukt, kies Kopieer link en plak hem hieronder. Een code uit de mail mag ook.' : 'Er is een e-mail naar ' + email + ' gestuurd. Klik op de link in de mail, of plak de link of code hieronder.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
     catch (e) { msg('Versturen lukte niet: ' + e.message); }
   };
+  if ($('#sync-paste')) $('#sync-paste').onclick = async () => { try { $('#sync-code').value = await navigator.clipboard.readText(); if (syncParseInput($('#sync-code').value)) $('#sync-go').click(); } catch (e) { msg('Plakken lukte niet; houd het veld ingedrukt en kies Plak.'); } };
   if ($('#sync-go')) $('#sync-go').onclick = async () => {
-    const code = $('#sync-code').value.replace(/\D/g, ''); if (code.length < 6) return msg('Vul de code uit de e-mail in.');
+    const code = syncParseInput($('#sync-code').value); if (!code) return msg('Plak de link uit de e-mail of vul de code in.');
     msg('Inloggen…');
     try { await syncVerify(store.get('syncEmail', ''), code); profile = store.get('profile', null); history = store.get('history', []); rerender(); }
-    catch (e) { msg('Inloggen lukte niet: ' + e.message + '. Vraag eventueel een nieuwe code aan.'); }
+    catch (e) { msg('Inloggen lukte niet: ' + e.message + '. Een link of code werkt maar één keer (en niet meer als je er al op tikte); vraag zo nodig een nieuwe aan.'); }
   };
 }
 const histSig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
 // Voegt gegevens van een back-up of van een ander apparaat samen met wat hier staat. Niets gaat verloren:
 // trainingen worden samengevoegd (behalve verwijderde), van het profiel wint de nieuwste versie.
-function mergeData(d) {
+function mergeData(d, opt = {}) {
   const del = new Set((store.get('deleted', [])).concat(d.deleted || []));
   const have = new Set(history.map(histSig));
   const add = (d.history || []).filter(h => h && h.date && !have.has(histSig(h)) && !del.has(histSig(h)));
@@ -2166,7 +2181,7 @@ function mergeData(d) {
   store.set('deleted', [...del].slice(-500));
   Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
   let profileTaken = false;
-  if (d.profile && (!profile || (d.profile.updated || 0) > (profile.updated || 0))) {
+  if (d.profile && (!profile || opt.cloudFirst || (d.profile.updated || 0) > (profile.updated || 0))) {
     const mine = profile; profile = d.profile; profileTaken = true;
     if (mine) { profile.weights = mine.weights; profile.levelLog = mine.levelLog; }
   }

@@ -189,6 +189,28 @@ body.training { overflow: hidden; }
 .progress-line { width: 100%; }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .next { color: var(--muted); }
+.btn-danger { background: #B3261E; color: #fff; }
+.btn-toohard { width: 100%; min-height: 48px; background: transparent; color: #B3261E; border-color: #B3261E; }
+:root[data-theme="dark"] .btn-toohard { color: #FF8A80; border-color: #FF8A80; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn-toohard { color: #FF8A80; border-color: #FF8A80; } }
+.warn, .talk { font-size: .9rem; margin: 0; padding: 6px 10px; border-radius: 8px; }
+.warn { background: rgba(179,38,30,.1); border-left: 4px solid #B3261E; }
+.talk { background: var(--accent-soft); }
+.alert-card { border: 3px solid #B3261E; }
+.alert-list { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack > button { width: 100%; min-height: 52px; }
+.btn-choice { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 12px 16px; background: var(--surface); color: var(--ink); border-color: var(--line); }
+.btn-choice span { font-family: var(--font-body); font-weight: 400; font-size: .92rem; color: var(--muted); }
+.btn-choice:hover { border-color: var(--accent); }
+.btn-choice-alert { border-color: #B3261E; }
+.safety-box { background: rgba(179,38,30,.07); border-radius: 12px; padding: 4px 14px; }
+.warn-banner { background: rgba(233,162,31,.18); }
+.lv-confirm { font-size: .9rem; border-top: 1px solid var(--line); padding-top: 8px; }
+.lv-confirm .row button { min-height: 44px; padding: 6px 12px; }
+label.check { display: flex; gap: 10px; align-items: center; font-weight: 700; min-height: 48px; }
+label.check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.rpe-legend { list-style: none; padding: 0; margin: 4px 0 0; font-size: .9rem; color: var(--muted); }
 .confirm { border: 2px solid var(--sun); }
 .rpe { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .rpe button { min-height: 60px; padding: 8px; background: var(--surface); color: var(--ink); border: 2px solid var(--line); font-size: 1.2rem; }
@@ -1083,8 +1105,9 @@ const EX = [
 const EXBY = Object.fromEntries(EX.map(e => [e.id, e]));
 const CATKEY = {onder:'kracht', boven:'kracht', core:'kracht', cardio:'conditie', balans:'balans', souplesse:'souplesse'};
 const CATNAME = {kracht:'Kracht', conditie:'Conditie', balans:'Balans', souplesse:'Souplesse'};
-const WORK = {1:30, 2:40, 3:45, 4:50, 5:50};
-const REST = {1:30, 2:20, 3:15, 4:10, 5:10};
+// Werk- en rusttijden per niveau (9-12: korter werk en langere rust dan eerst, voor een veilige opbouw).
+const WORK = {1:30, 2:35, 3:40, 4:45, 5:50};
+const REST = {1:40, 2:30, 3:25, 4:20, 5:15};
 const WARM = ['schouderrol','armcirkel','heup','enkelpols','marcheren','staptik','nek'];
 const STRETCH = ['hamstring','kuitrek','bovenbeen','borst','katkoe','heupbuiger','billen','rugdraai','binnenbeenrek'];
 // 0 = zondag
@@ -1094,7 +1117,7 @@ const PLANS = {
   3:{name:'Kracht bovenlichaam + core', blocks:[['boven',4],['core',3]], rounds:2},
   4:{name:'Souplesse + balans', blocks:[['balans',4],['souplesse',5]], rounds:1, gentle:true},
   5:{name:'Kracht hele lichaam', blocks:[['onder',3],['boven',3],['core',2]], rounds:2},
-  6:{name:'Conditie: langer en gelijkmatig', blocks:[['cardio',6]], rounds:3, extra:15},
+  6:{name:'Conditie: langer en gelijkmatig', blocks:[['cardio',6]], rounds:3, extra:10, steady:true},
   0:{name:'Herstel: lichte mobiliteit', blocks:[], rounds:0, recovery:true}
 };
 const DAYSHORT = ['zo','ma','di','wo','do','vr','za'];
@@ -1133,7 +1156,63 @@ function goalList() {
   if (Array.isArray(a.goals)) return a.goals;
   return a.goal ? [OLDGOAL[a.goal]] : [];
 }
-const lvl = cat => P().levels[CATKEY[cat]] || 2;
+const baseLvl = cat => P().levels[CATKEY[cat]] || 2;
+// Niveau van vandaag: het opgeslagen niveau, maar begrensd door de veiligheidsregels (zie safety()).
+const lvl = cat => { const k = CATKEY[cat], L = baseLvl(cat); if (k !== 'kracht' && k !== 'conditie') return L; return Math.max(1, Math.min(SAFE.cap, L + SAFE.delta)); };
+
+/* ---------- Veiligheid (9-12) ----------
+   Na een te zware training met hartritmeklachten: de app moet altijd aan de veilige kant blijven.
+   - gezondheidscheck in het profiel (PAR-Q-achtig), met veilige modus zolang er geen akkoord van een arts is
+   - check voor elke training hoe je je voelt; bij klachten geen training
+   - geen te snelle opbouw: hogere niveaus alleen na bevestiging, hooguit 5 s per week langer
+   - weinig en nooit opeenvolgende hoog-intensieve oefeningen, met extra rust erna
+   - 'Te zwaar'-knop tijdens de training; klachten zetten de app 2 weken in de veilige modus */
+const HIGH = new Set(['burpee', 'mountain', 'jack', 'schaats']);
+const HEALTHQ = [
+  ['hart', 'Heeft een arts ooit gezegd dat je een hartaandoening, een hartritmestoornis of een hoge bloeddruk hebt?'],
+  ['borst', 'Heb je weleens pijn of druk op de borst, in rust, bij dagelijkse bezigheden of bij inspanning?'],
+  ['ritme', 'Heb je het afgelopen jaar hartkloppingen, een onregelmatige hartslag of een ritmestoornis gehad?'],
+  ['duizel', 'Ben je het afgelopen jaar duizelig geworden, je evenwicht verloren of flauwgevallen?'],
+  ['medicijn', 'Gebruik je medicijnen voor je hart, je bloeddruk of je bloedsuiker?'],
+  ['chronisch', 'Heb je een andere langdurige aandoening, zoals een longziekte, suikerziekte of nierziekte?'],
+  ['gewricht', 'Heb je een bot-, spier- of gewrichtsprobleem dat erger kan worden door bewegen?'],
+  ['toezicht', 'Heeft een arts gezegd dat je alleen onder medische begeleiding mag sporten?']
+];
+const HEART = ['hart', 'borst', 'ritme', 'duizel', 'medicijn', 'toezicht'];
+const healthDone = () => !!(profile && profile.health && profile.health.date);
+const healthYes = () => healthDone() ? HEALTHQ.filter(([k]) => profile.health.a[k]).map(([k]) => k) : [];
+const heartRisk = () => healthYes().some(k => HEART.includes(k));
+const safeMode = () => healthYes().length > 0 && !profile.health.cleared;
+// Klachten (pijn op de borst, hartkloppingen, duizelig) gemeld: 14 dagen de veilige modus.
+const ALERT_DAYS = 14;
+function recentAlert() {
+  const a = profile && profile.alert; if (!a || !a.date) return null;
+  const days = Math.max(0, (Date.now() - new Date(a.date + 'T12:00')) / 86400000);
+  return days < ALERT_DAYS ? Object.assign({daysLeft: Math.ceil(ALERT_DAYS - days)}, a) : null;
+}
+function todayCheck(key) { const c = store.get('check', null); return c && c.key === key ? c : null; }
+// Maximale hartslag (220 - leeftijd) als richtlijn; 70% in de veilige modus, anders 80%.
+function hrLimit() {
+  const age = Number(profile && profile.age); if (!(age >= 16 && age <= 100)) return null;
+  const max = 220 - age, pct = (safeMode() || heartRisk() || recentAlert()) ? 0.7 : 0.8;
+  return {max, pct, bpm: Math.round(max * pct / 5) * 5};
+}
+// Grenzen voor de training van vandaag.
+let SAFE = {cap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
+function safety(key) {
+  const r = {cap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
+  const done = history.filter(h => h.complete !== false || h.minutes >= 10);
+  if (done.length < 6) { r.high = 0; r.roundsMax = 2; r.why.push('opbouwfase: je eerste 6 trainingen zijn rustiger'); }
+  const last = history.length ? history[history.length - 1].date : null;
+  if (last && (new Date(key + 'T12:00') - new Date(last + 'T12:00')) / 86400000 >= 10) { r.delta = -1; r.high = 0; r.why.push('je hebt meer dan een week niet getraind, dus we beginnen een niveau lager'); }
+  if (heartRisk()) { r.cap = Math.min(r.cap, 3); r.high = 0; }
+  if (safeMode()) { r.cap = 2; r.high = 0; r.roundsMax = 2; r.restPlus = 15; r.why.push('veilige modus vanwege je gezondheidscheck'); }
+  const al = recentAlert();
+  if (al) { r.cap = Math.min(r.cap, 2); r.high = 0; r.roundsMax = Math.min(r.roundsMax, 1); r.restPlus = Math.max(r.restPlus, 20); r.why.push(`je meldde klachten, daarom nog ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} heel rustig`); }
+  const c = todayCheck(key);
+  if (c && c.v === 'moe') { r.delta = Math.min(r.delta, -1); r.high = 0; r.roundsMax = Math.min(r.roundsMax, 2); r.why.push('je voelt je wat moe, dus vandaag lichter'); }
+  return r;
+}
 const bonus = cat => (P().bonus || {})[CATKEY[cat]] || 0;
 
 /* ---------- Training samenstellen ---------- */
@@ -1182,9 +1261,14 @@ function buildWorkout(date) {
   const key = dayKey(date);
   const shuffle = store.get('shuffle.' + key, 0);
   const rng = mulberry32(hash(key + ':' + shuffle));
-  const plan = PLANS[date.getDay()];
+  SAFE = safety(key);
+  const check = todayCheck(key);
+  const plan = check && check.v === 'herstel' ? Object.assign({}, PLANS[0], {name: 'Rustige beweging (op advies van je dagcheck)'}) : PLANS[date.getDay()];
   const goals = new Set(goalList());
   const used = new Set();
+  // Hoog-intensieve oefeningen (burpee, mountain climbers, jumping jack, schaatspas): hooguit SAFE.high per training,
+  // nooit op de dag 'langer en gelijkmatig'.
+  let highLeft = plan.steady ? 0 : SAFE.high;
   const pick = (cat, n, pool) => {
     const cands = [...new Set((pool || EX.filter(e => e.c === cat)).map(e => typeof e === 'string' ? EXBY[e] : e))]
       .filter(e => !used.has(e.id) && e.id !== 'adem' && (!e.min || lvl(e.c) >= e.min) && (!e.max || lvl(e.c) <= e.max));
@@ -1192,8 +1276,10 @@ function buildWorkout(date) {
     cands.sort((a, b) => a._k - b._k);
     // Liefst geen twee varianten van dezelfde beweging in één blok; alleen als er te weinig keus is.
     const fams = new Set(), out = [];
-    cands.forEach(e => { if (out.length < n && !fams.has(fam(e))) { out.push(e); fams.add(fam(e)); } });
-    cands.forEach(e => { if (out.length < n && !out.includes(e)) out.push(e); });
+    const highOk = e => !HIGH.has(e.id) || highLeft > 0;
+    const add = e => { out.push(e); fams.add(fam(e)); if (HIGH.has(e.id)) highLeft--; };
+    cands.forEach(e => { if (out.length < n && !fams.has(fam(e)) && highOk(e)) add(e); });
+    cands.forEach(e => { if (out.length < n && !out.includes(e) && highOk(e)) add(e); });
     out.forEach(e => used.add(e.id)); return out;
   };
   const parts = [];
@@ -1211,13 +1297,14 @@ function buildWorkout(date) {
     plan.blocks.forEach(([cat, n]) => {
       let m = n;
       if (CATKEY[cat] === 'kracht' && krachtPlus) { m += krachtPlus; krachtPlus = 0; }
-      if (cat === 'cardio' && goals.has('fit')) m += 1;
+      if (cat === 'cardio' && goals.has('fit') && lvl(cat) >= 3) m += 1;
       groups.push(pick(cat, m, cat === 'souplesse' ? EX.filter(e => e.c === 'souplesse' && !WARM.includes(e.id)) : null));
     });
     // Afvallen: op krachtdagen een extra conditieoefening om de ronde af te sluiten
     if (goals.has('afvallen') && plan.blocks.some(([c]) => CATKEY[c] === 'kracht')) groups.push(pick('cardio', 1));
-    // Sportieve niveaus: een extra ronde op dagen met meerdere rondes
-    const rounds = plan.rounds + (plan.rounds >= 2 && Math.max(...plan.blocks.map(([c]) => lvl(c))) >= 4 ? 1 : 0);
+    // Rondes: conditie op niveau 1-2 hooguit 2 rondes; de veiligheidsregels kunnen dat verder beperken.
+    const cardioDay = plan.blocks.every(([c]) => c === 'cardio');
+    const rounds = Math.max(1, Math.min(plan.rounds, SAFE.roundsMax, cardioDay && lvl('cardio') <= 2 ? 2 : 9));
     // Volgorde: niet dezelfde of een verwante oefening na elkaar, ook niet na de warming-up
     // en niet van het einde van een ronde naar het begin van de volgende.
     const chosen = arrange(groups, warm[warm.length - 1], rounds > 1);
@@ -1225,11 +1312,14 @@ function buildWorkout(date) {
       const steps = chosen.map(e => {
         const k = CATKEY[e.c], L = lvl(e.c);
         const gentle = k === 'balans' || k === 'souplesse';
-        const dur = (gentle ? 40 : WORK[L]) + bonus(e.c) + (plan.extra && !gentle ? plan.extra : 0) + (k === 'conditie' && goals.has('afvallen') ? 10 : 0);
-        const rest = gentle ? 10 : REST[L];
-        return {ex:e, dur, rest};
+        const limited = SAFE.cap < 5 || SAFE.delta < 0;
+        const dur = (gentle ? 40 : WORK[L]) + (limited ? 0 : bonus(e.c)) + (plan.extra && !gentle ? plan.extra : 0) + (k === 'conditie' && goals.has('afvallen') && !limited ? 5 : 0);
+        // Conditie: 10 s extra rust; na een hoog-intensieve oefening minstens 45 s.
+        let rest = gentle ? 10 : REST[L] + (k === 'conditie' ? 10 : 0) + SAFE.restPlus;
+        if (HIGH.has(e.id)) rest = Math.max(rest, 45);
+        return {ex:e, dur, rest, L};
       });
-      steps[steps.length - 1].rest = r < rounds ? 60 : 0;
+      steps[steps.length - 1].rest = r < rounds ? 90 : 0;
       steps[steps.length - 1].restLabel = r < rounds ? 'Even pauze. Drink wat water.' : '';
       parts.push({label: rounds > 1 ? `Kern, ronde ${r} van ${rounds}` : 'Kern', steps});
     }
@@ -1244,7 +1334,7 @@ function buildWorkout(date) {
   // Overgangen tussen delen
   parts.forEach((p, i) => { const last = p.steps[p.steps.length - 1]; if (i < parts.length - 1 && !last.rest) last.rest = 15; });
   const total = parts.reduce((s, p) => s + p.steps.reduce((t, st) => t + st.dur + st.rest, 0), 0) + 10;
-  return {key, focus: plan.name, parts, total};
+  return {key, focus: plan.name, parts, total, safe: SAFE};
 }
 
 /* ---------- Statistieken ---------- */
@@ -1485,6 +1575,7 @@ function renderHome() {
   }).join('');
   view.innerHTML = `
     ${resumeHtml}
+    ${safetyBanner(w)}
     ${!profile ? `<div class="banner"><p><b>Dit is een voorbeeldtraining op niveau 2.</b> Maak je profiel aan voor een training op jouw niveau.</p><button class="btn-primary" type="button" data-go="profile">Profiel aanmaken</button></div>` : ''}
     <div class="card">
       <p class="eyebrow">${today.toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'})}</p>
@@ -1515,19 +1606,125 @@ function renderHome() {
       <button class="btn-secondary" type="button" id="go-progress">Alle voortgang en grafieken</button>
       ${history.length >= 5 && (!store.get('lastBackup', null) || (Date.now() - new Date(store.get('lastBackup') + 'T12:00')) > 30 * 86400000) ? `<p class="note">Je gegevens staan alleen in deze browser. Maak af en toe een back-up via <a href="#" id="go-backup">Voortgang</a>.</p>` : ''}
     </div>
-    ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}<p class="muted">Niveaus passen zich automatisch aan op hoe zwaar je de trainingen vindt. Met − en + zet je ze zelf bij. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
+    ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}${SAFE.cap < 5 || SAFE.delta < 0 ? `<p class="note">Vandaag train je voor kracht en conditie op niveau ${lvl('onder')} en ${lvl('cardio')} vanwege de veiligheidsregels.</p>` : ''}<p class="muted">Is een training te zwaar, dan gaat het niveau meteen omlaag. Omhoog gaat geleidelijk: hooguit 5 seconden per week langer, en een hoger niveau alleen als jij dat bevestigt. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
   `;
-  $('#start').onclick = () => { store.set('resume', null); startPlayer(w); };
-  if (resume) { $('#resume').onclick = () => startPlayer(resume.w, resume); $('#resume-new').onclick = () => { store.set('resume', null); startPlayer(w); }; }
+  $('#start').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); };
+  if (resume) { $('#resume').onclick = () => preCheck(() => startPlayer(resume.w, resume)); $('#resume-new').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); }; }
+  if ($('#go-health')) $('#go-health').onclick = () => renderHealth(renderHome);
+  if ($('#offer-yes')) $('#offer-yes').onclick = () => { const o = profile.offer, before = {...profile.levels}; profile.levels[o.k] = o.to; profile.bonus[o.k] = 0; profile.lastUp = profile.lastUp || {}; profile.lastUp[o.k] = dayKey(new Date()); profile.offer = null; logLevels(before, 'na bevestiging'); store.set('profile', profile); renderHome(); };
+  if ($('#offer-no')) $('#offer-no').onclick = () => { profile.offer = null; store.set('profile', profile); renderHome(); };
   $('#go-progress').onclick = renderProgress;
   if ($('#go-backup')) $('#go-backup').onclick = ev => { ev.preventDefault(); renderProgress(); $('#data').scrollIntoView({block: 'start'}); };
   $('#reshuffle').onclick = () => { store.set('shuffle.' + w.key, store.get('shuffle.' + w.key, 0) + 1); renderHome(); };
   view.querySelectorAll('[data-go="profile"]').forEach(b => b.onclick = renderProfile);
   view.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => {
     const k = b.dataset.lv, v = Math.max(1, Math.min(5, profile.levels[k] + Number(b.dataset.d)));
-    const before = {...profile.levels};
-    profile.levels[k] = v; logLevels(before, 'zelf aangepast'); profile.bonus[k] = 0; profile.rpeLog = profile.rpeLog || {}; profile.rpeLog[k] = [];
-    store.set('profile', profile); renderHome();
+    const apply = () => {
+      const before = {...profile.levels};
+      profile.levels[k] = v; logLevels(before, 'zelf aangepast'); profile.bonus[k] = 0; profile.rpeLog = profile.rpeLog || {}; profile.rpeLog[k] = [];
+      store.set('profile', profile); renderHome();
+    };
+    // Omhoog bij kracht of conditie: eerst bevestigen, met uitleg over geleidelijk opbouwen.
+    if (v > profile.levels[k] && (k === 'kracht' || k === 'conditie')) {
+      const slot = b.closest('.stat'); if (slot.querySelector('.lv-confirm')) return;
+      const cap = SAFE.cap < v ? `<p><b>Let op:</b> door je gezondheidscheck of recente klachten traint de app voorlopig hooguit op niveau ${SAFE.cap}.</p>` : '';
+      slot.insertAdjacentHTML('beforeend', `<div class="lv-confirm"><p>Een niveau hoger is flink zwaarder. Doe dit alleen als de trainingen al een paar weken licht aanvoelen (zwaarte 4 of lager) en je geen klachten hebt.</p>${cap}<div class="row"><button type="button" class="btn-primary" data-ok>Toch verhogen</button><button type="button" class="btn-secondary" data-no>Niet nu</button></div></div>`);
+      slot.querySelector('[data-ok]').onclick = apply; slot.querySelector('[data-no]').onclick = () => slot.querySelector('.lv-confirm').remove();
+    } else apply();
+  });
+}
+
+// Meldingen bovenaan het overzicht: gezondheidscheck, klachten, beperkingen van vandaag en een voorstel voor een hoger niveau.
+function safetyBanner(w) {
+  let h = '';
+  const al = recentAlert();
+  if (al) h += `<div class="card alert-card"><h2>Rustig aan</h2><p>Je meldde op ${NLDATE(al.date, {day:'numeric', month:'long'})} klachten. Heb je dit nog niet met je huisarts besproken, doe dat dan eerst. De komende ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} zijn de trainingen kort en rustig.</p></div>`;
+  if (profile && !healthDone()) h += `<div class="banner warn-banner"><p><b>Nieuw: gezondheidscheck.</b> Beantwoord eerst 8 korte vragen, zodat de app je trainingen veilig kan afstemmen.</p><button class="btn-primary" type="button" id="go-health">Gezondheidscheck</button></div>`;
+  else if (safeMode() && !al) h += `<div class="banner warn-banner"><p><b>Veilige modus.</b> Je gaf in de gezondheidscheck aan dat er iets met je gezondheid speelt. Overleg met je huisarts. Tot die akkoord geeft, zijn de trainingen rustig en zonder zware oefeningen.</p><button class="btn-secondary" type="button" id="go-health">Check aanpassen</button></div>`;
+  if (w.safe && w.safe.why.length) h += `<p class="note">Vandaag rustiger: ${w.safe.why.join('; ')}.</p>`;
+  if (profile && profile.offer && profile.offer.to <= SAFE.cap) h += `<div class="banner"><p><b>${CATNAME[profile.offer.k]} voelt al een tijd licht.</b> Wil je naar niveau ${profile.offer.to}? Doe dit alleen als je je goed voelt en geen klachten hebt.</p><div class="row"><button class="btn-primary" type="button" id="offer-yes">Ja, verhogen</button><button class="btn-secondary" type="button" id="offer-no">Nog niet</button></div></div>`;
+  return h;
+}
+
+// Check voor elke training. Binnen 3 uur na een eerdere check van vandaag wordt niet opnieuw gevraagd.
+function preCheck(go) {
+  if (profile && !healthDone()) return renderHealth(() => preCheck(go));
+  const key = dayKey(new Date()), c = todayCheck(key);
+  // Na gemelde klachten: eerst bevestigen dat je met je arts hebt overlegd.
+  const al = recentAlert();
+  if (al && !al.ok) {
+    stopPlayer();
+    view.innerHTML = `<div class="card alert-card"><p class="eyebrow">Na je klachten</p><h1>Heb je met je arts overlegd?</h1>
+      <p>Je meldde op ${NLDATE(al.date, {day:'numeric', month:'long'})} klachten zoals pijn op de borst, hartkloppingen of duizeligheid. Train pas weer als je huisarts of cardioloog zegt dat het kan.</p>
+      <p class="muted">Daarna zijn de trainingen nog ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} kort en rustig.</p>
+      <div class="stack"><button class="btn-primary" type="button" id="al-ok">Ja, mijn arts zegt dat ik rustig mag trainen</button><button class="btn-secondary" type="button" id="al-no">Nee, nog niet</button></div></div>`;
+    $('#al-ok').onclick = () => { profile.alert.ok = true; store.set('profile', profile); preCheck(go); };
+    $('#al-no').onclick = renderHome;
+    return;
+  }
+  if (c && Date.now() - c.t < 3 * 3600000 && (c.v === 'goed' || c.v === 'moe' || c.v === 'herstel')) return go();
+  stopPlayer();
+  const hr = hrLimit();
+  view.innerHTML = `<div class="card">
+      <p class="eyebrow">Voor je begint</p>
+      <h1>Hoe voel je je vandaag?</h1>
+      <div class="stack">
+        <button class="btn-choice" type="button" data-v="goed"><b>Goed</b><span>Uitgerust en zonder klachten</span></button>
+        <button class="btn-choice" type="button" data-v="moe"><b>Wat moe of stijf</b><span>Slecht geslapen, drukke dag of spierpijn. De training wordt lichter.</span></button>
+        <button class="btn-choice" type="button" data-v="ziek"><b>Niet lekker</b><span>Verkouden, koorts, griep of maagklachten</span></button>
+        <button class="btn-choice btn-choice-alert" type="button" data-v="klacht"><b>Klachten aan hart of ademhaling</b><span>Pijn of druk op de borst, hartkloppingen, duizelig of benauwd, nu of de afgelopen dagen</span></button>
+      </div>
+      <div class="safety-box">
+        <p><b>Stop direct</b> bij pijn of druk op de borst, hartkloppingen, duizeligheid, misselijkheid of als je erg benauwd wordt. Gebruik daarvoor de knop <b>Te zwaar of klachten?</b> in de training.</p>
+        <p><b>Praattest:</b> je moet tijdens de oefeningen nog in korte zinnen kunnen praten.${hr ? ` Draag je een hartslagmeter, houd je hartslag dan onder <b>${hr.bpm}</b> slagen per minuut (${Math.round(hr.pct * 100)}% van ongeveer ${hr.max}).` : ''}${profile && profile.health && profile.health.a.medicijn ? ' Je medicijnen kunnen je hartslag beïnvloeden; let dan vooral op hoe je je voelt.' : ''}</p>
+      </div>
+      <button class="btn-quiet" type="button" id="pc-back">Terug</button>
+    </div>`;
+  $('#pc-back').onclick = renderHome;
+  view.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+    const v = b.dataset.v;
+    if (v === 'klacht') { store.set('check', {key, v, t: Date.now()}); return alertScreen('voor de training'); }
+    if (v === 'ziek') {
+      view.innerHTML = `<div class="card"><h1>Neem vandaag rust</h1><p>Met koorts, griep of maagklachten train je niet: je hart wordt dan extra belast. Train weer als je een dag zonder koorts bent.</p><p class="muted">Alleen een lichte verkoudheid zonder koorts? Dan kun je rustig wat bewegen met lichte mobiliteitsoefeningen.</p>
+        <div class="stack"><button class="btn-primary" type="button" id="z-rest">Vandaag overslaan</button><button class="btn-secondary" type="button" id="z-light">Lichte mobiliteitsoefeningen doen</button></div></div>`;
+      $('#z-rest').onclick = renderHome;
+      $('#z-light').onclick = () => { store.set('check', {key, v: 'herstel', t: Date.now()}); store.set('resume', null); startPlayer(buildWorkout(new Date())); };
+      return;
+    }
+    store.set('check', {key, v, t: Date.now()});
+    if (v === 'moe') store.set('resume', null);
+    v === 'moe' ? startPlayer(buildWorkout(new Date())) : go();
+  });
+}
+
+// Gezondheidscheck (gebaseerd op de PAR-Q). Eén keer 'ja' betekent: eerst overleggen met je huisarts, tot dan de veilige modus.
+function renderHealth(after) {
+  stopPlayer();
+  const h = (profile && profile.health) || {a: {}};
+  view.innerHTML = `<form class="card" id="hf">
+      <p class="eyebrow">Gezondheidscheck</p>
+      <h1>Kun je veilig trainen?</h1>
+      <p class="muted">Deze vragen komen uit de internationale PAR-Q-vragenlijst. Je antwoorden blijven bij jou en bepalen hoe zwaar de app je laat trainen.</p>
+      ${HEALTHQ.map(([k, q]) => `<fieldset><legend>${q}</legend><div class="choices"><label><input type="radio" name="h-${k}" value="1" ${h.a[k] === true ? 'checked' : ''} required> Ja</label><label><input type="radio" name="h-${k}" value="0" ${h.a[k] === false ? 'checked' : ''} required> Nee</label></div></fieldset>`).join('')}
+      <div id="hf-yes" hidden>
+        <p class="note">Je beantwoordde een of meer vragen met ja. <b>Overleg eerst met je huisarts</b> voordat je zwaarder gaat trainen. Tot die tijd staat de app in de veilige modus: hooguit niveau 2 voor kracht en conditie, kortere oefeningen, langere rust en geen burpees, mountain climbers, jumping jacks of schaatspassen.</p>
+        <label class="check"><input type="checkbox" id="hf-ok" ${h.cleared ? 'checked' : ''}> Mijn arts heeft gezegd dat ik zelfstandig mag trainen</label>
+        <p class="muted" style="font-size:.92rem">Ook met akkoord van je arts blijft de app bij hart-, bloeddruk- of ritmeklachten voorzichtig: hooguit niveau 3 voor kracht en conditie en geen hoog-intensieve oefeningen.</p>
+      </div>
+      <div class="row"><button class="btn-primary" type="submit">Opslaan</button><button class="btn-secondary" type="button" id="hf-back">Terug</button></div>
+    </form>`;
+  const f = $('#hf');
+  const upd = () => { $('#hf-yes').hidden = !HEALTHQ.some(([k]) => (f.querySelector(`input[name="h-${k}"]:checked`) || {}).value === '1'); };
+  f.querySelectorAll('input[type="radio"]').forEach(r => r.onchange = upd); upd();
+  $('#hf-back').onclick = renderHome;
+  f.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const a = {}; HEALTHQ.forEach(([k]) => a[k] = (f.querySelector(`input[name="h-${k}"]:checked`) || {}).value === '1');
+    const yes = Object.values(a).some(Boolean);
+    if (!profile) profile = JSON.parse(JSON.stringify(EXAMPLE));
+    profile.health = {a, date: dayKey(new Date()), cleared: yes && $('#hf-ok').checked};
+    store.set('profile', profile);
+    (after || renderHome)();
   });
 }
 
@@ -1558,7 +1755,8 @@ function renderProfile() {
         <p class="muted" style="font-size:.92rem">Bij elk trainingsdeel speelt passende muziek. Tijdens gesproken aanwijzingen klinkt de muziek zachter.</p></fieldset>
       <fieldset><legend>Wat zijn je doelen? <span class="muted" style="font-weight:400">(kies er een of meer)</span></legend><div class="choices">${GOALS.map(([k, t]) => `<label><input type="checkbox" name="goals" id="goal-${k}" value="${k}" ${goalList().includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: extra conditieoefening. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
-      <p class="note">Heb je hart- of longklachten, een blessure of ben je net geopereerd? Overleg dan eerst met je huisarts. Stop direct bij pijn op de borst, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
+      <p class="note">Heb je hart- of longklachten, een blessure of ben je net geopereerd? Overleg dan eerst met je huisarts. Stop direct bij pijn op de borst, hartkloppingen, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
+      ${profile ? `<p><button class="btn-secondary" type="button" id="pf-health">Gezondheidscheck ${healthDone() ? 'aanpassen' : 'invullen'}</button></p>` : ''}
       <div class="row">
         <button class="btn-primary" type="submit">Opslaan</button>
         <button class="btn-secondary" type="button" id="pf-cancel">Terug</button>
@@ -1566,6 +1764,7 @@ function renderProfile() {
     </form>${profile ? syncCard() : ''}`;
   wireSyncCard(renderProfile);
   $('#pf-cancel').onclick = renderHome;
+  if ($('#pf-health')) $('#pf-health').onclick = () => renderHealth(renderProfile);
   $('#pf').querySelectorAll('input[name="stem"]').forEach(r => r.onchange = () => { store.set('stem', r.value); hush(); const w = voiceOn; voiceOn = true; ctx(); stemPreload(); say([S.aan]); voiceOn = w; });
   $('#pf').addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1574,9 +1773,10 @@ function renderProfile() {
     const mr = f.querySelector('input[name="music"]:checked'); if (mr) setMusic(mr.value === '1'); const g = n => Number((f.querySelector(`input[name="${n}"]:checked`) || {}).value || 2);
     const goals = [...f.querySelectorAll('input[name="goals"]:checked')].map(x => x.value);
     const ans = {act:g('act'), run:g('run'), push:g('push'), squat:g('squat'), leg:g('leg'), flex:g('flex'), goals};
+    // Voorzichtig beginnen: kracht en conditie starten een niveau lager dan de antwoorden aangeven, hooguit op 3.
     const levels = {
-      kracht: Math.min(5, Math.round((ans.push + ans.squat) / 2)),
-      conditie: Math.min(5, Math.round((ans.act + ans.run) / 2)),
+      kracht: Math.max(1, Math.min(3, Math.round((ans.push + ans.squat) / 2) - 1)),
+      conditie: Math.max(1, Math.min(3, Math.round((ans.act + ans.run) / 2) - 1)),
       balans: ans.leg,
       souplesse: ans.flex
     };
@@ -1585,14 +1785,15 @@ function renderProfile() {
       name: $('#pf-name').value.trim(), presenter: (f.querySelector('input[name="presenter"]:checked') || {}).value || 'vrouw', age: $('#pf-age').value, length: $('#pf-len').value, weight: $('#pf-kg').value,
       answers: ans, levels: prev && prev.answers && ['act','run','push','squat','leg','flex'].every(k => prev.answers[k] === ans[k]) ? prev.levels : levels,
       bonus: prev && prev.bonus ? prev.bonus : {kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog: prev ? prev.rpeLog || {} : {},
-      weights: prev && prev.weights ? prev.weights : [], levelLog: prev && prev.levelLog ? prev.levelLog : []
+      weights: prev && prev.weights ? prev.weights : [], levelLog: prev && prev.levelLog ? prev.levelLog : [],
+      health: prev && prev.health, alert: prev && prev.alert, lastUp: prev && prev.lastUp, offer: prev && prev.offer
     };
     if (prev && prev.levels) logLevels(prev.levels, 'nieuwe profielantwoorden');
     if (profile.weight) {
       const t = dayKey(new Date()); profile.weights = profile.weights.filter(x => x.date !== t); profile.weights.push({date:t, kg:Number(profile.weight)});
     }
     store.set('profile', profile);
-    renderHome();
+    healthDone() ? renderHome() : renderHealth(renderHome);
   });
 }
 
@@ -1614,13 +1815,13 @@ function saveResume() {
   const w = player.w;
   store.set('resume', { key: w.key, focus: w.focus, total: w.total, i: player.i, t: Date.now(),
     elapsed: Date.now() - player.started, workDone: player.workDone,
-    parts: w.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ id: st.ex.id, dur: st.dur, rest: st.rest, restLabel: st.restLabel || '' })) })) });
+    parts: w.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ id: st.ex.id, dur: st.dur, rest: st.rest, restLabel: st.restLabel || '', L: st.L })) })), tooHard: player.tooHard || false });
 }
 function loadResume(todayKey) {
   const r = store.get('resume', null);
   if (!r) return null;
   if (r.key !== todayKey || Date.now() - r.t > 16 * 3600000 || !r.parts.every(p => p.steps.every(st => EXBY[st.id]))) { store.set('resume', null); return null; }
-  r.w = { key: r.key, focus: r.focus, total: r.total, parts: r.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ ex: EXBY[st.id], dur: st.dur, rest: st.rest, restLabel: st.restLabel })) })) };
+  r.w = { key: r.key, focus: r.focus, total: r.total, parts: r.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ ex: EXBY[st.id], dur: st.dur, rest: st.rest, restLabel: st.restLabel, L: st.L })) })) };
   return r;
 }
 function startPlayer(w, resume) {
@@ -1637,7 +1838,7 @@ function startPlayer(w, resume) {
     if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
   });
   player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now()};
-  if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; }
+  if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; player.tooHard = resume.tooHard; }
   // na een onderbreking begint de huidige oefening opnieuw, met de aankondiging erbij
   const ri = resume ? Math.min(resume.i, phases.length - 1) : 0;
   enterPhase(ri > 0 && phases[ri].type === 'work' && phases[ri - 1].type === 'rest' ? ri - 1 : ri);
@@ -1691,7 +1892,7 @@ function tick() {
 const CIRC = 2 * Math.PI * 130;
 function drawPlayer() {
   const ph = player.phases[player.i];
-  const e = ph.step.ex, L = lvl(e.c), k = CATKEY[e.c];
+  const e = ph.step.ex, L = ph.step.L || lvl(e.c), k = CATKEY[e.c];
   const totalWork = player.flat.length;
   const doneCount = ph.type === 'work' ? ph.idx : (ph.type === 'prep' ? 0 : player.flat.indexOf(ph.step));
   const nextWork = ph.type === 'work' ? player.flat[ph.idx + 1] : null;
@@ -1727,11 +1928,14 @@ function drawPlayer() {
         <button class="btn-primary" type="button" id="p-pause">${player.paused ? 'Verder' : 'Pauze'}</button>
         <button class="btn-secondary" type="button" id="p-skip">Overslaan</button>
       </div>
+      <button class="btn-toohard" type="button" id="p-hard">Te zwaar of klachten?</button>
+      ${ph.type !== 'work' ? `<p class="warn">Stop direct bij pijn of druk op de borst, hartkloppingen, duizeligheid of als je erg benauwd bent.</p>` : k === 'conditie' ? `<p class="talk">Praattest: je moet nog in korte zinnen kunnen praten. Lukt dat niet, ga dan rustiger.${hrLimit() ? ` Houd je hartslag onder ${hrLimit().bpm}.` : ''}</p>` : ''}
       ${nextWork ? `<p class="next">Hierna: ${esc(nextWork.ex.n)}</p>` : ''}
       <div id="confirm-slot" class="confirm-slot"></div>`;
   $('#p-pause').onclick = togglePause;
   $('#p-skip').onclick = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - Math.max(0, (player.end - Date.now()) / 1000)); enterPhase(player.i + 1); };
   $('#p-stop').onclick = askStop;
+  $('#p-hard').onclick = askTooHard;
   updateTimer(Math.ceil(Math.max(0, player.paused ? player.remaining : player.end - Date.now()) / 1000), ph.dur);
 }
 function updateTimer(left, dur) {
@@ -1753,7 +1957,58 @@ function askStop() {
   $('#c-go').onclick = () => { $('#confirm-slot').innerHTML = ''; togglePause(); };
 }
 
-function finishWorkout(complete) {
+// 'Te zwaar of klachten?': klachten stoppen de training meteen, anders kan de rest lichter.
+function askTooHard() {
+  if (!player.paused) togglePause();
+  $('#confirm-slot').innerHTML = `<div class="card confirm alert-card"><h3>Wat merk je?</h3>
+    <div class="stack">
+      <button class="btn-danger" type="button" id="h-alert">Pijn of druk op de borst, hartkloppingen, duizelig of erg benauwd</button>
+      <button class="btn-primary" type="button" id="h-light">Het is te zwaar: maak de rest lichter</button>
+      <button class="btn-secondary" type="button" id="h-stop">Ik wil stoppen</button>
+      <button class="btn-quiet" type="button" id="h-go">Toch doorgaan</button>
+    </div></div>`;
+  const credit = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - player.remaining / 1000); };
+  $('#h-alert').onclick = () => { credit(); player.tooHard = true; finishWorkout(false, {alert: 'tijdens de training'}); };
+  $('#h-stop').onclick = () => { credit(); player.tooHard = true; finishWorkout(false); };
+  $('#h-go').onclick = () => { $('#confirm-slot').innerHTML = ''; togglePause(); };
+  $('#h-light').onclick = () => {
+    credit();
+    player.tooHard = true;
+    const p = player, cur = p.phases[p.i];
+    // vervolg: 40% korter werk, 20 s meer rust, geen hoog-intensieve oefeningen meer
+    const from = cur.type === 'work' ? cur.idx + 1 : p.flat.indexOf(cur.step);
+    p.flat.forEach((st, j) => { if (j >= from && HIGH.has(st.ex.id)) st.ex = EXBY.marcheren; });
+    p.phases.forEach((ph, j) => {
+      if (j <= p.i && !(j === p.i && ph.type !== 'work')) return;
+      if (ph.type === 'work' && ['kracht', 'conditie'].includes(CATKEY[ph.step.ex.c])) { ph.dur = Math.max(20, Math.round(ph.dur * 0.6 / 5) * 5); ph.step.dur = ph.dur; }
+      if (ph.type === 'rest') ph.dur += 20;
+    });
+    $('#confirm-slot').innerHTML = '';
+    // de huidige oefening stopt meteen: eerst even rust
+    if (cur.type === 'work') { p.phases.splice(p.i + 1, 0, {type: 'rest', dur: 45, step: p.flat[cur.idx + 1] || cur.step, label: 'Rustig aan. Haal rustig adem.'}); enterPhase(p.i + 1); }
+    else { p.end = Date.now() + p.remaining + 20000; p.paused = false; musicPause(false); if (p.anim) p.anim.setPaused(false); drawPlayer(); }
+  };
+}
+// Scherm bij klachten: niet verder trainen, advies, en 14 dagen de veilige modus.
+function alertScreen(when) {
+  if (profile) { profile.alert = {date: dayKey(new Date()), when}; store.set('profile', profile); }
+  store.set('resume', null);
+  view.innerHTML = `<div class="card alert-card">
+      <p class="eyebrow">Veiligheid gaat voor</p>
+      <h1>Stop en neem rust</h1>
+      <ul class="alert-list">
+        <li>Ga zitten of liggen en adem rustig. Train vandaag niet meer.</li>
+        <li><b>Bel 112</b> bij pijn of druk op de borst die niet binnen een paar minuten weggaat, bij flauwvallen, of als je je heel slecht voelt.</li>
+        <li>Hartkloppingen, een onregelmatige hartslag of duizeligheid: neem contact op met je huisarts of de huisartsenpost, ook als het weer over is.</li>
+        <li>Train pas weer als je arts zegt dat het kan.</li>
+      </ul>
+      <p class="note">De app staat de komende ${ALERT_DAYS} dagen in de veilige modus: korte, rustige trainingen zonder zware oefeningen. Je niveaus voor kracht en conditie zijn een stap omlaag gezet.</p>
+      <button class="btn-primary btn-big" type="button" id="al-home">Naar het overzicht</button>
+    </div>`;
+  $('#al-home').onclick = renderHome;
+}
+
+function finishWorkout(complete, opt = {}) {
   const p = player; clearInterval(p.timer); stopAnim(); musicStop(); document.body.classList.remove('training');
   store.set('resume', null);
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -1762,7 +2017,17 @@ function finishWorkout(complete) {
   if (complete) say([S.klaar]);
   const usedIds = [...new Set(p.flat.map(s => s.ex.id))];
   player = null;
-  let chosen = 0;
+  const st0 = new Date(p.started);
+  const mkEntry = (rpe, extra) => Object.assign({date: dayKey(st0), t: `${dayKey(st0)}T${pad(st0.getHours())}:${pad(st0.getMinutes())}:00`, focus: p.w.focus, minutes, rpe, work: p.workDone, complete, ex: usedIds, kcal: estKcal(minutes, rpe)}, p.tooHard ? {tooHard: true} : {}, extra || {});
+  const cats = Object.keys(p.workDone).filter(k => p.workDone[k] > 0);
+  // Klachten tijdens de training: opslaan, niveaus omlaag en het adviesscherm tonen.
+  const doAlert = when => {
+    history.push(mkEntry(10, {alert: when})); store.set('history', history);
+    if (profile) { const before = {...profile.levels}; adjustLevels(['kracht', 'conditie'], 10, {alert: true}); logLevels(before, 'klachten gemeld'); }
+    alertScreen(when);
+  };
+  if (opt.alert) { hush(); return doAlert(opt.alert); }
+  let chosen = 0, symptoms = null;
   view.innerHTML = `
     <div class="card">
       <p class="eyebrow">${complete ? 'Training voltooid' : 'Training gestopt'}</p>
@@ -1772,26 +2037,31 @@ function finishWorkout(complete) {
         <div class="stat"><b>${fmtMin(workSecs)}</b><span class="muted">min actief</span></div>
         <div class="stat"><b>${usedIds.length}</b><span class="muted">oefeningen</span></div>
       </div>
+      <h2>Had je klachten?</h2>
+      <p class="muted">Pijn of druk op de borst, hartkloppingen, een onregelmatige hartslag, duizeligheid of erg benauwd, tijdens of na de training.</p>
+      <div class="choices" role="group" aria-label="Klachten"><label><input type="radio" name="sym" value="0"> Nee, geen klachten</label><label><input type="radio" name="sym" value="1"> Ja, ik had klachten</label></div>
       <h2>Hoe zwaar was het?</h2>
       <div class="rpe" role="group" aria-label="Zwaarte van 1 tot 10">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-rpe="${n}" aria-pressed="false">${n}</button>`).join('')}</div>
-      <div class="rpe-scale"><span>1 = heel licht</span><span>5 = matig, je kunt nog praten</span><span>10 = maximaal</span></div>
+      <ul class="rpe-legend"><li><b>1-3</b> licht: je kunt makkelijk praten of zingen</li><li><b>4-6</b> matig: goed, je kunt nog in zinnen praten</li><li><b>7-8</b> zwaar: praten lukt nauwelijks</li><li><b>9-10</b> te zwaar: dit wil je niet</li></ul>
       <p id="adj" class="note" hidden></p>
       <button class="btn-primary btn-big" type="button" id="save" disabled>Opslaan</button>
     </div>`;
+  const ready = () => { $('#save').disabled = !(chosen && symptoms != null); };
   view.querySelectorAll('[data-rpe]').forEach(b => b.onclick = () => {
     chosen = Number(b.dataset.rpe);
     view.querySelectorAll('[data-rpe]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    $('#save').disabled = false;
+    ready();
   });
+  view.querySelectorAll('input[name="sym"]').forEach(r => r.onchange = () => { symptoms = r.value === '1'; ready(); });
   $('#save').onclick = () => {
     const now = Date.now();
     usedIds.forEach(id => usage[id] = now); store.set('usage', usage);
-    const cats = Object.keys(p.workDone).filter(k => p.workDone[k] > 0);
-    const st0 = new Date(p.started), entry = {date: dayKey(st0), t: `${dayKey(st0)}T${pad(st0.getHours())}:${pad(st0.getMinutes())}:00`, focus: p.w.focus, minutes, rpe: chosen, work: p.workDone, complete, ex: usedIds, kcal: estKcal(minutes, chosen)};
+    if (symptoms) return doAlert('na de training');
+    const entry = mkEntry(chosen);
     history.push(entry);
     store.set('history', history);
     const before = profile ? {...profile.levels} : null;
-    const msgs = profile ? adjustLevels(cats, chosen) : [];
+    const msgs = profile ? adjustLevels(cats, chosen, {tooHard: p.tooHard}) : [];
     logLevels(before, 'automatisch');
     const health = store.get('health', false);
     if (msgs.length || health) {
@@ -1803,18 +2073,28 @@ function finishWorkout(complete) {
   };
 }
 
-function adjustLevels(cats, rpe) {
+// Niveaus bijstellen op de zwaarte (RPE). Omlaag gaat meteen, omhoog heel geleidelijk:
+// hooguit 5 s langer per week per onderdeel, en een hoger niveau alleen na bevestiging (zie levelOffer).
+function adjustLevels(cats, rpe, opt = {}) {
   const msgs = [];
-  profile.rpeLog = profile.rpeLog || {};
+  profile.rpeLog = profile.rpeLog || {}; profile.lastUp = profile.lastUp || {};
+  const today = dayKey(new Date());
+  const daysSince = d => d ? (Date.now() - new Date(d + 'T12:00')) / 86400000 : 999;
   cats.forEach(k => {
+    const hard = k === 'kracht' || k === 'conditie';
     const log = (profile.rpeLog[k] = (profile.rpeLog[k] || []).concat(rpe).slice(-3));
-    if (log.length === 3 && log.every(x => x <= 4)) {
-      if ((profile.bonus[k] || 0) < 10) { profile.bonus[k] = (profile.bonus[k] || 0) + 5; msgs.push(`${CATNAME[k]}: oefeningen duren voortaan 5 seconden langer.`); }
-      else if (profile.levels[k] < 5) { profile.levels[k]++; profile.bonus[k] = 0; msgs.push(`${CATNAME[k]}: je gaat naar niveau ${profile.levels[k]}!`); }
-      profile.rpeLog[k] = [];
-    } else if (rpe >= 8) {
-      if ((profile.bonus[k] || 0) > 0) { profile.bonus[k] -= 5; msgs.push(`${CATNAME[k]}: oefeningen worden 5 seconden korter.`); }
-      else if (profile.levels[k] > 1) { profile.levels[k]--; msgs.push(`${CATNAME[k]}: terug naar niveau ${profile.levels[k]}.`); }
+    if (opt.alert || rpe >= 9 || (opt.tooHard && hard)) {
+      profile.bonus[k] = 0;
+      if (profile.levels[k] > 1) { profile.levels[k]--; msgs.push(`${CATNAME[k]}: dat was te zwaar, je gaat terug naar niveau ${profile.levels[k]}.`); }
+      else msgs.push(`${CATNAME[k]}: dat was te zwaar. Neem extra rust en kies bij twijfel 'Te zwaar' tijdens de training.`);
+      profile.rpeLog[k] = []; if (profile.offer && profile.offer.k === k) profile.offer = null;
+    } else if (rpe >= 7) {
+      if ((profile.bonus[k] || 0) > 0) { profile.bonus[k] = Math.max(0, profile.bonus[k] - 5); msgs.push(`${CATNAME[k]}: oefeningen worden 5 seconden korter.`); }
+      else if (rpe >= 8 && profile.levels[k] > 1) { profile.levels[k]--; msgs.push(`${CATNAME[k]}: terug naar niveau ${profile.levels[k]}.`); }
+      profile.rpeLog[k] = []; if (profile.offer && profile.offer.k === k) profile.offer = null;
+    } else if (log.length === 3 && log.every(x => x <= 4) && daysSince(profile.lastUp[k]) >= 7) {
+      if ((profile.bonus[k] || 0) < 10) { profile.bonus[k] = (profile.bonus[k] || 0) + 5; profile.lastUp[k] = today; msgs.push(`${CATNAME[k]}: oefeningen duren voortaan 5 seconden langer.`); }
+      else if (profile.levels[k] < 5 && daysSince(profile.lastUp[k]) >= 14) { profile.offer = {k, to: profile.levels[k] + 1, date: today}; msgs.push(`${CATNAME[k]}: de trainingen voelen licht. Op het overzicht kun je kiezen of je een niveau hoger wilt.`); }
       profile.rpeLog[k] = [];
     }
   });

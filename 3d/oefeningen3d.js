@@ -128,6 +128,8 @@ const L = (o, side) => { const r = {}; for (const k in o) r[(side || 'l') + k] =
 const mir = v => [v[0], -v[1], -v[2]];
 const R = o => { const r = {}; for (const k in o) r['r' + k] = mir(o[k]); return r; };
 const mk = (...objs) => P(Object.assign({}, ...objs));
+// armen gekruist voor de borst: onderarmen over elkaar tegen de borst, handen bij de andere schouder (rechterarm iets voor de linker)
+const CROSS = { lArm: [-40, 0, -12], lFore: [-135, 0, -75], rArm: [-36, 0, 12], rFore: [-135, 0, 75], lHand: [0, 0, 0], rHand: [0, 0, 0] };
 const sp = (x, y = 0, z = 0) => ({ spine: [x, y, z], spine1: [x, y, z], spine2: [x, y, z] });
 
 // spiegel een pose-specificatie links <-> rechts (voor zijwaartse oefeningen)
@@ -169,6 +171,8 @@ function walkPose(F, o = {}) {
     // naar de hand-IK-ruimte: t.o.v. de vloer tussen de voeten in rust
     return [t[0], t[1], t[2] - F0Z];
   };
+  // ellebogen wijzen naar achter en iets naar buiten, ook als het lichaam gedraaid staat (pole draait mee met de looprichting)
+  const elb = sg => [sg * 0.3 * lx - fx, 0, sg * 0.3 * lz - fz];
   // bekken zakt zoveel als de paslengte vraagt (benen bijna gestrekt)
   // bekken zo hoog als beide (niet-zwaaiende) benen toelaten: heup binnen beenlengte van elke enkel
   const Lg = 0.775, lifted = o.lift || {};
@@ -179,7 +183,7 @@ function walkPose(F, o = {}) {
     py = Math.min(py, f.y + 0.1 + Math.sqrt(Math.max(0, Lg * Lg - h2)));
   }
   return mk({ root: [o.lean || 3, yaw, 0], neck: [-(o.lean || 3) * 0.6, 0, 0], pos: [px, py - R0Y - (o.low || 0), pz],
-    feet: { l: foot('l'), r: foot('r') }, hands: { l: hand('l', 1), r: hand('r', -1), pole: [0.3, 0, -1] } });
+    feet: { l: foot('l'), r: foot('r') }, hands: { l: hand('l', 1), r: hand('r', -1), pole: elb(1), poleR: elb(-1) } });
 }
 // een reeks passen: ops = [{ step: 'l'|'r', to: {x,z,y,yaw}, t }, { wait: t }]; geeft [tijd, pose]-paren in seconden
 function walkSeq(F0, ops, o = {}) {
@@ -628,7 +632,7 @@ export const EX3D = {
   // opstaan uit de stoel: armen gekruist, voeten blijven op hun plek; voorover leunen, omhoog duwen, rechtop staan (heen en terug)
   stoel: { pingpong: true, dur: 2.6, props: ['chair-seat'], view: 'side', floor: false, keys: (() => {
     const FZ = 0.36, F = { feet: { l: [0.13 - F0X + 0.01, FZ - F0Z], r: [-0.13 + F0X - 0.01, FZ - F0Z] } };
-    const A = { sym: { Arm: [-30, 0, 12], Fore: [-115, 0, -55], Hand: [0, 0, 0] } };
+    const A = CROSS;
     const sit = mk(A, F, { pos: [0, -0.385, 0] });
     const lean = mk(A, F, { root: [36, 0, 0], neck: [-26, 0, 0], head: [-6, 0, 0], pos: [0, -0.37, 0.07] });
     const lift = mk(A, F, { root: [32, 0, 0], neck: [-22, 0, 0], head: [-6, 0, 0], pos: [0, -0.26, 0.2] });
@@ -686,7 +690,7 @@ export const EX3D = {
   // rug draaien zittend: armen gekruist voor de borst, bekken blijft recht op de stoel; rustig naar rechts, even blijven, dan naar links
   rugdraai: { smooth: true, dur: 8, props: ['chair-seat'], view: 'front', floor: false, keys: loop(...[...Array(24).keys()].map(i => {
     const u = i / 24, r = Math.max(-1, Math.min(1, 1.35 * Math.sin(2 * Math.PI * u)));
-    return mk({ pos: [0, -0.385, 0], feet: { l: [0.03, 0.4], r: [-0.03, 0.4] }, sym: { Arm: [-30, 0, 12], Fore: [-115, 0, -55], Hand: [0, 0, 0] } }, sp(0, 18 * r, 0), { neck: [0, 14 * r, 0], head: [0, 8 * r, 0] });
+    return mk({ pos: [0, -0.385, 0], feet: { l: [0.03, 0.4], r: [-0.03, 0.4] }, ...CROSS }, sp(0, 18 * r, 0), { neck: [0, 14 * r, 0], head: [0, 8 * r, 0] });
   })) },
   // binnenbeenrek: wijde stand, voeten iets naar buiten, handen op de bovenbenen; door één knie zakken en naar die kant schuiven, het andere been gestrekt
   binnenbeenrek: { dur: 6, view: 'front', floor: false, keys: (() => {

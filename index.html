@@ -2063,10 +2063,10 @@ function finishWorkout(complete, opt = {}) {
     const before = profile ? {...profile.levels} : null;
     const msgs = profile ? adjustLevels(cats, chosen, {tooHard: p.tooHard}) : [];
     logLevels(before, 'automatisch');
-    const health = store.get('health', false);
+    const health = store.get('health', false) && CAN_HEALTH;
     if (msgs.length || health) {
       const a = $('#adj'); if (msgs.length) { a.hidden = false; a.textContent = msgs.join(' '); }
-      if (health) a.insertAdjacentHTML('afterend', `<a class="btn btn-secondary" href="${healthUrl(entry)}">In Apple Gezondheid zetten</a>`);
+      if (health) a.insertAdjacentHTML('afterend', `<a class="btn btn-secondary" href="${healthUrl(entry)}">In Apple Gezondheid zetten</a><p class="muted" style="font-size:.92rem">${esc(HEALTH_HINT)}</p>`);
       $('#save').textContent = 'Naar het overzicht'; $('#save').onclick = renderHome;
     }
     else renderHome();
@@ -2213,7 +2213,7 @@ function renderProgress(keep) {
   const wPts = wts.map(w => ({v: w.kg, label: NLDATE(w.date, {day:'numeric', month:'short'}), title: NLDATE(w.date)}));
   const levelLog = ((profile && profile.levelLog) || []).slice().reverse();
   const S = {total: st.total, best, goalWeeks, totalMin, ups};
-  const health = store.get('health', false), remind = store.get('remind', '09:00');
+  const health = store.get('health', false) && CAN_HEALTH, remind = store.get('remind', '09:00');
   view.innerHTML = `
     <div class="card">
       <h1>Voortgang</h1>
@@ -2282,14 +2282,15 @@ function renderProgress(keep) {
     <div class="card">
       <h2>Apple Gezondheid</h2>
       <p class="muted">Een website kan niet zelf in Apple Gezondheid schrijven. Met een snelkoppeling op je iPhone lukt het wel: na elke training tik je op "In Apple Gezondheid zetten" en de training komt met duur en geschatte kilocalorieën in Gezondheid, en daarmee ook in je Activiteit-ringen.</p>
-      <label class="toggle"><input type="checkbox" id="health" ${health ? 'checked' : ''}> Knop voor Apple Gezondheid tonen</label>
+      ${CAN_HEALTH ? `<label class="toggle"><input type="checkbox" id="health" ${health ? 'checked' : ''}> Knop voor Apple Gezondheid tonen</label>` : `<p class="note">Op dit apparaat is geen Apple Gezondheid. Gebruik Fit Thuis op je iPhone (of iPad) om trainingen in Gezondheid te zetten; je ziet de knop daar.</p>`}
+      <p class="muted" style="font-size:.92rem">Zonder deze opdracht meldt je iPhone: <i>Opdracht 'Fit Thuis' niet gevonden</i>. Maak hem dus eerst, en let op de naam: precies <b>Fit Thuis</b>, met hoofdletters en spatie.</p>
       <details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Snelkoppeling maken (eenmalig, 2 minuten)</summary>
         <ol class="howto">
           <li>Open de app <b>Opdrachten</b> (Shortcuts) op je iPhone en tik op <b>+</b>.</li>
           <li>Noem de opdracht precies <b>Fit Thuis</b>.</li>
-          <li>Voeg de taak <b>Haal woordenboek op uit invoer</b> toe (Get Dictionary from Input), met als invoer <i>Invoer opdracht</i>. Tik bij de opdracht op het i-symbool en zet <i>Ontvang tekst</i> aan.</li>
-          <li>Voeg <b>Haal woordenboekwaarde op</b> toe voor sleutel <b>minuten</b>, en nog een keer voor sleutel <b>kcal</b>.</li>
-          <li>Voeg <b>Registreer training</b> toe (Log Workout): kies als type bijvoorbeeld <i>Functionele krachttraining</i>, vul bij duur de waarde <i>minuten</i> in en bij energie <i>kcal</i>.</li>
+          <li>Zoek de taak <b>Haal woordenboekwaarde op</b> en voeg hem toe (dus niet de taak <i>Woordenboek</i>). Tik op <i>Sleutel</i> en typ <b>minuten</b>. Tik op het laatste woord (<i>Woordenboek</i>) en kies <b>Invoer opdracht</b>. Het blok <i>Ontvang … invoer</i> dat dan bovenaan verschijnt, is goed zo.</li>
+          <li>Voeg dezelfde taak nog een keer toe, met sleutel <b>kcal</b> en weer <b>Invoer opdracht</b>.</li>
+          <li>Voeg <b>Registreer training</b> toe (Log Workout): kies als type bijvoorbeeld <i>Functionele krachttraining</i>, tik bij duur op het getal, kies <i>Selecteer variabele</i> en tik op de eerste <i>Woordenboekwaarde</i> (minuten); doe bij energie hetzelfde met de tweede (kcal).</li>
           <li>Klaar. Tik in Fit Thuis na een training op de knop; de eerste keer vraagt je iPhone om toestemming voor Gezondheid.</li>
         </ol>
         <p class="muted" style="font-size:.92rem">De app stuurt ook <b>start</b> (begintijd) en <b>naam</b> mee, als je die wilt gebruiken. Kilocalorieën zijn een schatting op basis van duur, zwaarte en je gewicht (${bodyWeight() ? bodyWeight().toString().replace('.', ',') + ' kg' : 'vul je gewicht in voor een betere schatting'}).</p>
@@ -2321,12 +2322,15 @@ function renderProgress(keep) {
   $('#exp').onclick = exportData;
   $('#imp-file').onchange = e => { const f = e.target.files[0]; if (f) importData(f); };
   $('#csv').onclick = exportCsv;
-  $('#health').onchange = e => { store.set('health', e.target.checked); renderProgress(); };
+  if ($('#health')) $('#health').onchange = e => { store.set('health', e.target.checked); renderProgress(); };
   if ($('#inst')) $('#inst').onclick = () => { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; renderProgress(true); }); };
   $('#ics').onclick = () => { store.set('remind', $('#rt').value || '09:00'); downloadIcs($('#rt').value || '09:00'); };
   if (keep !== true) window.scrollTo(0, 0);
 }
 
+// Apple Gezondheid bestaat alleen op iPhone en iPad (iPad in bureaubladmodus meldt zich als Mac met aanraakscherm).
+const CAN_HEALTH = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const HEALTH_HINT = 'Melding "Opdracht \'Fit Thuis\' niet gevonden"? Maak dan eerst eenmalig de opdracht Fit Thuis in de app Opdrachten; de stappen staan onder Voortgang › Apple Gezondheid.';
 function healthUrl(h) {
   const data = {minuten: h.minutes, kcal: h.kcal || estKcal(h.minutes, h.rpe), start: h.t || (h.date + 'T12:00:00'), naam: 'Fit Thuis: ' + h.focus};
   return 'shortcuts://run-shortcut?name=' + encodeURIComponent('Fit Thuis') + '&input=text&text=' + encodeURIComponent(JSON.stringify(data));

@@ -34,7 +34,8 @@ export function pose(p = {}, base = BASE) {
   if (p.roll) o.roll = [p.roll.l || 0, p.roll.r || 0];
   // handen: [x, y, z] in m, t.o.v. de vloer tussen de voeten in rust; elleboog wijst naar pole (lichaamsassen, links; rechts gespiegeld)
   const H = v => v ? [v[0], v[1], v[2]] : [NaN, NaN, NaN];
-  if (p.hands) { o.hands = [...H(p.hands.l), ...H(p.hands.r)]; o.elbow = (p.hands.pole || [0.4, -0.2, -1]).slice(); }
+  if (p.hands) { o.hands = [...H(p.hands.l), ...H(p.hands.r)]; const pl = p.hands.pole || [0.4, -0.2, -1]; o.elbow = [...pl, ...(p.hands.poleR || [-pl[0], pl[1], pl[2]])]; }
+  // poleR (optioneel): eigen richting voor de rechterelleboog in modelassen, bv. als het lichaam gedraaid staat (anders gespiegelde pole)
   // schouders gaan vanzelf mee omhoog als de arm boven schouderhoogte komt
   for (const [sd, sg] of [['l', 1], ['r', -1]]) {
     const abd = sg * o[sd + 'Arm'][2], c = o[sd + 'Clav'];
@@ -120,7 +121,7 @@ export function applyPose(rig, p, groundY = 0, floorTarget = true) {
     }
     if (drop > 0) { wpos.y -= drop; root.position.copy(root.parent.worldToLocal(wpos.clone())); root.updateMatrixWorld(true); }
   }
-  if (p.hands) { armIK(rig, 'l', p.hands.slice(0, 3), p.elbow); armIK(rig, 'r', p.hands.slice(3, 6), [-p.elbow[0], p.elbow[1], p.elbow[2]]); }
+  if (p.hands) { armIK(rig, 'l', p.hands.slice(0, 3), p.elbow); armIK(rig, 'r', p.hands.slice(3, 6), p.elbow.slice(3, 6)); }
   if (p.palmDown > 0.001) { palmDown(rig, 'l', p.palmDown); palmDown(rig, 'r', p.palmDown); }
   if (p.feet) for (const [sd, i] of [['l', 0], ['r', 5]]) {
     const off = p.feet.slice(i, i + 5), kn = p.knee && p.knee[i ? 1 : 0], rl = p.roll && (i ? -p.roll[1] : p.roll[0]);

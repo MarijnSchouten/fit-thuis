@@ -195,13 +195,13 @@ export async function createPlayer(el, opts = {}) {
   async function clipForNow(f, id) {
     if (f.clips[id]) return f.clips[id];
     // bouw de clip in de eigen ruimte van het figuur (zonder draaiing)
-    const rot = f.space.rotation.y, pos = f.space.position.clone();
+    const rot = f.space.rotation.y, pos = f.space.position.clone(), sx = f.space.scale.x;
     const src = CMU[id] ? 'cmu-' + id : (!EX3D[id] || CMU[id]) && MIXAMO[id] ? MIXAMO[id].anim : null;
     if (src && !anims[src]) anims[src] = await loadGLB('anim-' + src);
-    f.space.rotation.y = 0; f.space.position.set(0, 0, 0);
+    f.space.rotation.y = 0; f.space.position.set(0, 0, 0); f.space.scale.x = 1;
     f.mixer.stopAllAction(); f.rest.forEach(([x, q, p]) => { x.quaternion.copy(q); x.position.copy(p); }); f.space.updateMatrixWorld(true);
     try { return (f.clips[id] = await buildClip(f, id)); }
-    finally { f.space.rotation.y = rot; f.space.position.copy(pos); f.space.updateMatrixWorld(true); }
+    finally { f.space.rotation.y = rot; f.space.position.copy(pos); f.space.scale.x = sx; f.space.updateMatrixWorld(true); }
   }
   // zet de voeten op de vloer: laagste punt van voeten over de hele clip naar y = 0
   function groundClip(f, clip) {
@@ -281,11 +281,14 @@ export async function createPlayer(el, opts = {}) {
   const info = id => CMU[id] || MIXAMO[id] || EX3D[id] || {};
   const VIEWS = { side: [0.15, 1.05, 3.9], front: [3.9, 1.05, 0.15], quarter: [2.7, 1.25, 2.9], high: [3.3, 2.3, 0.6] };
   let cur = null, curId = null, kind = opts.figure || 'man', speed = 1, paused = false, view = null, target = new V(0, 0.8, 0);
+  // gespiegeld: de andere kant (links <-> rechts), voor oefeningen waarbij je halverwege van kant wisselt
+  let mirrored = false;
   function placeCamera(v) {
     const p = VIEWS[v] || VIEWS.side, z = (curId && info(curId).zoom) || 1;
     camera.position.set(p[0] * z + target.x, 0.8 + (p[1] - 0.8) * z, p[2] * z + target.z); controls.target.copy(target); controls.update();
   }
-  async function show(id, k = kind) {
+  async function show(id, k = kind, o = {}) {
+    if ('mirror' in o) mirrored = !!o.mirror;
     const f = await figure(k), clip = await clipFor(f, id);
     if (!clip) return false;
     const t = cur && cur.action ? cur.action.time : 0;
@@ -293,7 +296,7 @@ export async function createPlayer(el, opts = {}) {
     kind = k; curId = id;
     const d = info(id);
     // zij-aanzicht: figuur kijkt naar rechts in beeld
-    f.space.rotation.y = Math.PI / 2; f.space.position.set(0, 0, 0.1);
+    f.space.rotation.y = Math.PI / 2; f.space.position.set(0, 0, 0.1); f.space.scale.x = mirrored ? -1 : 1;
     f.space.visible = true;
     const action = f.mixer.clipAction(clip); action.setLoop(d.pingpong ? THREE.LoopPingPong : THREE.LoopRepeat); action.reset().play();
     // rekwisieten plaatsen op de houding aan het begin
@@ -339,6 +342,12 @@ export async function createPlayer(el, opts = {}) {
     has: id => !!(EX3D[id] || MIXAMO[id] || CMU[id]),
     setFigure: k => curId ? show(curId, k) : (kind = k),
     setView: v => { view = v; placeCamera(v); },
+    // spiegelen (andere kant); bij wisselen begint de beweging opnieuw
+    setMirror: async (m, restart = true) => {
+      m = !!m; if (m === mirrored) return; mirrored = m;
+      if (cur) { const id = cur.id; await show(id, kind); if (restart && cur && cur.id === id) { cur.action.time = 0; cur.f.mixer.update(0); upright(); } }
+    },
+    isMirrored: () => mirrored,
     setSpeed: s => { speed = s; },
     pause: v => { paused = v; },
     sleep: v => { asleep = !!v; if (!v) resize(); },

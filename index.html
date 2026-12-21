@@ -127,6 +127,7 @@ body.training { overflow: hidden; }
 .pl-anim .anim { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 .pl-anim .fx-svg { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; }
 .pl-anim .fx-cue { font-size: .95rem; min-height: 1.4em; }
+.anim.mirror > svg { transform: scaleX(-1); }
 .anim-toggle { position: absolute; top: 6px; right: 6px; }
 .p3-host { position: relative; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; border-radius: 14px; overflow: hidden; background: #e9e4dc; }
 .p3-host canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
@@ -1526,11 +1527,29 @@ async function mount3D(e, key) {
   if (!p || !p.has(e.id)) { if (wait) wait.remove(); mountSvg(e); return; }
   P3.host.classList.remove('p3-park'); box.prepend(P3.host); p.sleep(false);
   p.setSpeed(animSpeed(e)); p.pause(true);
-  const anim = { stop() { park3D(); }, setPaused(b) { p.pause(!!b); }, setFig() {}, setSpeed(v) { p.setSpeed(v); } };
+  const anim = { stop() { park3D(); }, setPaused(b) { p.pause(!!b); }, setFig() {}, setSpeed(v) { p.setSpeed(v); },
+    setMirror(b) { this.mirror = b; p.setMirror(b).catch(err => console.warn(err)); } };
   player.anim = anim;
-  try { await p.show(e.id, figKind()); } catch (err) { console.warn(err); }
+  anim.mirror = wantMirror();
+  try { await p.show(e.id, figKind(), { mirror: anim.mirror }); } catch (err) { console.warn(err); }
   if (wait) wait.remove();
   if (player && player.anim === anim) p.pause(!!player.paused);
+}
+// Oefeningen waarbij je halverwege van kant wisselt: de figuur toont eerst de ene kant en
+// vanaf het wisselmoment ("Wissel van kant") gespiegeld de andere kant.
+function wantMirror() {
+  if (!player) return false;
+  const ph = player.phases[player.i];
+  if (!ph || ph.type !== 'work' || !ph.step.ex.side) return false;
+  const ms = player.paused ? player.remaining : player.end - Date.now();
+  return Math.max(0, Math.ceil(ms / 1000)) <= Math.floor(ph.dur / 2);
+}
+function syncMirror() {
+  const a = player && player.anim; if (!a) return;
+  const m = wantMirror();
+  if (!!a.mirror === m) return;
+  if (a.setMirror) a.setMirror(m);
+  else { a.mirror = m; const box = $('#anim-box'); if (box) box.classList.toggle('mirror', m); }
 }
 function setAnim(e) {
   const slot = $('#anim-slot'); if (!slot || !player) return;
@@ -1883,6 +1902,7 @@ function tick() {
   }
   if (left <= 3 && left >= 1 && !player.said['b' + left]) { player.said['b' + left] = 1; beep(left === 1 ? 740 : 620, 0.12); }
   updateTimer(left, ph.dur);
+  syncMirror();
   if (msLeft <= 0) {
     if (ph.type === 'work') player.workDone[CATKEY[ph.step.ex.c]] += ph.dur;
     enterPhase(player.i + 1);
@@ -1952,9 +1972,17 @@ function togglePause() {
 }
 function askStop() {
   if (!player.paused) togglePause();
-  $('#confirm-slot').innerHTML = `<div class="card confirm"><h3>Training stoppen?</h3><div class="row"><button class="btn-primary" type="button" id="c-save">Stoppen en opslaan</button><button class="btn-secondary" type="button" id="c-go">Doorgaan</button></div></div>`;
+  $('#confirm-slot').innerHTML = `<div class="card confirm"><h3>Training stoppen?</h3><div class="row"><button class="btn-primary" type="button" id="c-save">Stoppen en opslaan</button><button class="btn-secondary" type="button" id="c-drop">Stoppen zonder opslaan</button><button class="btn-secondary" type="button" id="c-go">Doorgaan</button></div><p class="muted">Zonder opslaan telt deze training niet mee in je overzicht en verandert er niets aan je niveaus.</p></div>`;
   $('#c-save').onclick = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - player.remaining / 1000); finishWorkout(false); };
+  $('#c-drop').onclick = discardWorkout;
   $('#c-go').onclick = () => { $('#confirm-slot').innerHTML = ''; togglePause(); };
+}
+// stoppen zonder opslaan: niets in de geschiedenis, geen niveauwijziging en ook niet 'verder gaan' op de startpagina
+function discardWorkout() {
+  if (player) { clearInterval(player.timer); stopAnim(); player = null; }
+  store.set('resume', null);
+  stopPlayer();
+  renderHome();
 }
 
 // 'Te zwaar of klachten?': klachten stoppen de training meteen, anders kan de rest lichter.

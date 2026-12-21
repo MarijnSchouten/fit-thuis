@@ -10,13 +10,16 @@ KEY="${ELEVENLABS_API_KEY:-}"; VOICE="${VOICE:-}"
 MODEL="${MODEL:-eleven_multilingual_v2}"
 OUT="${OUT:-$HOME/Downloads/fit-thuis-stem}"; mkdir -p "$OUT"; cd "$OUT" || exit 1
 ok=0; fail=0
-while IFS=$'\t' read -r f t; do
+# Optionele derde kolom: tekst die ervoor komt (previous_text). Die geeft het model Nederlandse context,
+# zodat korte zinnen als 'Dertig seconden.' niet als een andere taal worden uitgesproken.
+while IFS=$'\t' read -r f t prev; do
+  ctx=""; [ -n "${prev:-}" ] && ctx=",\"previous_text\":\"$prev\""
   if [ -s "$f.mp3" ]; then ok=$((ok+1)); continue; fi
   printf '%-28s ' "$f"
   code=$(curl -s -o "$f.mp3" -w '%{http_code}' -X POST \
     "https://api.elevenlabs.io/v1/text-to-speech/$VOICE?output_format=mp3_44100_128" \
     -H "xi-api-key: $KEY" -H "Content-Type: application/json" \
-    -d "{\"text\":\"$t\",\"model_id\":\"$MODEL\",\"voice_settings\":{\"stability\":0.5,\"similarity_boost\":0.75,\"style\":0,\"speed\":0.95}}")
+    -d "{\"text\":\"$t\",\"model_id\":\"$MODEL\"$ctx,\"voice_settings\":{\"stability\":0.5,\"similarity_boost\":0.75,\"style\":0,\"speed\":0.95}}")
   if [ "$code" = "200" ]; then echo "ok"; ok=$((ok+1))
   else echo "FOUT ($code): $(head -c 300 "$f.mp3")"; rm -f "$f.mp3"; fail=$((fail+1))
     if [ "$code" = "401" ] || [ "$code" = "404" ]; then echo "Controleer de sleutel en de Voice ID en probeer opnieuw."; exit 1; fi
@@ -27,7 +30,7 @@ vast-maak-klaar	Maak je klaar. De eerste oefening:
 vast-rust	Rust.
 vast-hierna	Hierna:
 vast-pauze-water	Even pauze. Drink wat water.
-vast-nog-tien	Nog tien seconden.
+vast-nog-tien	Nog tien seconden.	Je bent goed bezig, blijf rustig doorademen.
 vast-wissel	Wissel van kant.
 vast-verder	Verder.
 vast-klaar	Goed gedaan! De training is klaar.
@@ -35,19 +38,19 @@ aanm-1	Goed bezig!
 aanm-2	Halverwege. Hou vol!
 aanm-3	Mooi zo, ga zo door.
 aanm-4	Je doet het hartstikke goed.
-sec-30	Dertig seconden.
-sec-35	Vijfendertig seconden.
-sec-40	Veertig seconden.
-sec-45	Vijfenveertig seconden.
-sec-50	Vijftig seconden.
-sec-55	Vijfenvijftig seconden.
-sec-60	Zestig seconden.
-sec-65	Vijfenzestig seconden.
-sec-70	Zeventig seconden.
-sec-75	Vijfenzeventig seconden.
-sec-80	Tachtig seconden.
-sec-85	Vijfentachtig seconden.
-sec-90	Negentig seconden.
+sec-30	Dertig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-35	Vijfendertig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-40	Veertig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-45	Vijfenveertig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-50	Vijftig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-55	Vijfenvijftig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-60	Zestig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-65	Vijfenzestig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-70	Zeventig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-75	Vijfenzeventig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-80	Tachtig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-85	Vijfentachtig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-90	Negentig seconden.	Dit is de volgende oefening in je training. De oefening duurt
 deel-warming-up	Warming-up.
 deel-kern	Kern.
 deel-rustige-beweging	Rustige beweging.

@@ -1,0 +1,230 @@
+// Tests voor Fit Thuis in een echte browser. De synchronisatieserver is nagebootst; er gaat niets naar buiten.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..'), TODAY = '2026-12-22';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mp3': 'audio/mpeg' };
+const SUPA = 'https://sngawnnuullakhijmcte.supabase.co';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+let server, browser, URL0;
+
+before(async () => {
+  server = http.createServer((q, a) => {
+    let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
+    const f = path.join(ROOT, p);
+    if (!f.startsWith(ROOT) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); }
+    a.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'text/plain' }); a.end(fs.readFileSync(f));
+  });
+  await new Promise(r => server.listen(0, r));
+  URL0 = `http://localhost:${server.address().port}/`;
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+const NO = { hart: false, borst: false, ritme: false, duizel: false, medicijn: false, chronisch: false, gewricht: false, toezicht: false };
+const health = (o = {}, rest = {}) => ({ a: { ...NO, ...o }, date: '2026-12-10', cleared: false, ...rest });
+const prof = (o = {}) => ({ name: 'Test', presenter: 'man', age: '50', length: '180', weight: '80', updated: 1000,
+  answers: { act: 3, run: 3, push: 3, squat: 3, leg: 5, flex: 3, goals: ['fit'] },
+  levels: { kracht: 3, conditie: 3, balans: 5, souplesse: 3 }, bonus: { kracht: 0, conditie: 0, balans: 0, souplesse: 0 },
+  rpeLog: {}, weights: [], levelLog: [], health: health(), ...o });
+const hist = n => Array.from({ length: n }, (_, i) => ({ date: `2026-12-${10 + i}`, t: `2026-12-${10 + i}T08:00:00`, focus: 'Test', minutes: 30, rpe: 5,
+  work: { kracht: 600, conditie: 0, balans: 0, souplesse: 0 }, complete: true, ex: ['squat'], kcal: 150 }));
+const session = id => ({ access_token: 'T-' + id, refresh_token: 'R', expires_at: 4e9, email: id + '@voorbeeld.nl', id });
+
+// Opent de app met deze gegevens in de browser. cloud = inhoud van de nagebootste database; linkUser = account achter een inloglink.
+async function open(t, data = {}, { cloud = null, linkUser = null, refreshFails = false, hash = '', date = TODAY } = {}) {
+  const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'Europe/Amsterdam', locale: 'nl-NL' });
+  t.after(() => c.close());
+  const net = { uploads: [], calls: [], cloud };
+  await c.route(u => !u.href.startsWith(URL0), async r => {
+    const q = r.request(), u = q.url();
+    if (!u.startsWith(SUPA)) return r.abort();
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    net.calls.push(u.slice(SUPA.length));
+    const json = (status, j) => r.fulfill({ status, headers: CORS, contentType: 'application/json', body: j === undefined ? '' : JSON.stringify(j) });
+    if (u.includes('/token')) return refreshFails ? json(400, { msg: 'Invalid Refresh Token' }) : json(200, {});
+    if (u.includes('/user')) return json(200, { id: linkUser, email: linkUser + '@voorbeeld.nl' });
+    if (u.includes('/verify')) return json(200, { access_token: 'T', refresh_token: 'R', expires_in: 3600, user: { id: linkUser, email: linkUser + '@voorbeeld.nl' } });
+    if (u.includes('fit_data')) {
+      if (q.method() === 'GET') return json(200, net.cloud ? [{ data: net.cloud }] : []);
+      const b = JSON.parse(q.postData()); net.uploads.push(b); net.cloud = b.data; return json(201);
+    }
+    return json(200, {});
+  });
+  const p = await c.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
+  await p.clock.install({ time: new Date(date + 'T08:00:00Z') });
+  await p.goto(URL0 + 'manifest.webmanifest');
+  await p.evaluate(d => { for (const k in d) localStorage.setItem('fit60.' + k, JSON.stringify(d[k])); }, { anim: false, music: false, voice: false, ...data });
+  await p.goto(URL0 + hash);
+  return { p, net, get: k => p.evaluate(x => JSON.parse(localStorage.getItem('fit60.' + x)), k) };
+}
+const settle = p => p.evaluate(() => new Promise(r => { const c = new MessageChannel(); let n = 0; c.port1.onmessage = () => ++n > 200 ? r() : c.port2.postMessage(0); c.port2.postMessage(0); }));
+const begin = async (p, v = 'goed') => { await p.click('#start'); await p.click(`[data-v="${v}"]`); };
+const wait = (p, fn, arg) => p.waitForFunction(fn, arg, { polling: 50 });
+
+test('een hele training loopt door en wordt opgeslagen', async t => {
+  const { p, get } = await open(t, { profile: prof(), history: hist(8) });
+  await begin(p);
+  await p.evaluate(() => { for (let n = 0; player && n < 500; n++) enterPhase(player.i + 1); });
+  await p.click('input[name=sym][value="0"]'); await p.click('[data-rpe="5"]'); await p.click('#save');
+  assert.equal((await get('history')).length, 9);
+  assert.equal(await get('finish'), null);
+  assert.deepEqual(p.errors, []);
+});
+
+test('lichter gemaakte training blijft lichter na hervatten', async t => {
+  const { p } = await open(t, { profile: prof(), history: hist(8) });
+  await begin(p);
+  const rest = () => p.evaluate(() => player.phases.slice(player.i).map(x => [x.type, x.dur, x.step.ex.id]));
+  await p.evaluate(() => { while (player.phases[player.i].step.ex.c !== 'cardio' || player.phases[player.i].type !== 'work' || player.i < 16) enterPhase(player.i + 1); });
+  const before = await rest();
+  await p.click('#p-hard'); await p.click('#h-light');
+  const lighter = await rest();
+  assert.notDeepEqual(lighter, before);
+  assert.equal(lighter.some(x => ['burpee', 'mountain', 'jack', 'schaats'].includes(x[2])), false);
+  await p.reload(); await p.click('#resume');
+  assert.deepEqual(await rest(), lighter);
+});
+
+test('klachtmelding en gezondheidscheck overleven synchroniseren met een nieuwer profiel', async t => {
+  const alert = { date: '2026-12-21', t: 5, when: 'x' };
+  const mine = prof({ updated: 5000, alert, levels: { kracht: 2, conditie: 2, balans: 5, souplesse: 3 }, health: health({ hart: true }, { date: '2026-12-21', t: 6 }) });
+  const { p, net, get } = await open(t, { profile: mine, history: hist(8), lastSync: 1, session: session('ik') }, { cloud: { profile: prof({ updated: 9000, name: 'Nieuwer' }) } });
+  await wait(p, () => localStorage.getItem('fit60.dataOwner'));
+  const r = await get('profile');
+  assert.equal(r.name, 'Nieuwer');
+  assert.equal(r.alert.date, '2026-12-21');
+  assert.equal(r.health.a.hart, true);
+  assert.equal(r.levels.kracht, 2);
+  assert.equal(net.uploads.at(-1).data.profile.alert.date, '2026-12-21');
+});
+
+test('zonder akkoord van de arts blijft de app na 14 dagen vragen en rustig', async t => {
+  const { p } = await open(t, { profile: prof({ alert: { date: '2026-12-01', when: 'x' } }), history: hist(8) });
+  assert.equal(await p.evaluate(() => SAFE.cap), 2);
+  await p.click('#start');
+  assert.ok(await p.$('#al-ok'));
+});
+
+test('met akkoord eindigt de rustige periode na 14 dagen', async t => {
+  const { p } = await open(t, { profile: prof({ alert: { date: '2026-12-01', when: 'x', ok: true } }), history: hist(8) });
+  assert.equal(await p.evaluate(() => SAFE.cap), 5);
+});
+
+test('balans wordt begrensd bij duizeligheid en klachten', async t => {
+  const levels = async pr => { const { p } = await open(t, { profile: pr, history: hist(8) }, { date: '2026-12-24' }); return p.evaluate(() => buildWorkout(new Date()).parts.flatMap(x => x.steps).filter(s => s.ex.c === 'balans').map(s => s.L)); };
+  for (const [pr, max] of [[prof({ health: health({ duizel: true }) }), 1], [prof({ health: health({ duizel: true }, { cleared: true }) }), 2], [prof({ alert: { date: TODAY, when: 'x', ok: true } }), 1], [prof({ health: health({ gewricht: true }) }), 2], [prof(), 5]]) {
+    const l = await levels(pr); assert.ok(l.length); assert.equal(Math.max(...l), max);
+  }
+});
+
+test('zonder profiel komt eerst de gezondheidscheck en werkt een klachtmelding', async t => {
+  const { p, get } = await open(t);
+  await p.click('#start');
+  for (const k of Object.keys(NO)) await p.check(`input[name="h-${k}"][value="0"]`);
+  await p.click('#hf button[type=submit]');
+  await p.click('[data-v="klacht"]'); await p.click('#al-home');
+  assert.equal((await get('profile')).alert.date, TODAY);
+  assert.match(await p.innerText('#view'), /Profiel aanmaken/);
+  await p.click('#start');
+  assert.ok(await p.$('#al-ok'));
+});
+
+test('klachten vooraf verlagen de niveaus, maar niet twee keer op een dag', async t => {
+  const { p, get } = await open(t, { profile: prof(), history: hist(8) });
+  await p.click('#start'); await p.click('[data-v="klacht"]');
+  assert.deepEqual((await get('profile')).levels, { kracht: 2, conditie: 2, balans: 5, souplesse: 3 });
+  await p.click('#al-home'); await p.click('#start'); await p.click('#al-ok'); await p.click('[data-v="klacht"]');
+  assert.equal((await get('profile')).levels.kracht, 2);
+  assert.ok(!(await get('profile')).alert.ok);
+});
+
+const LINK = '#access_token=X&refresh_token=Y&expires_in=3600';
+test('een vreemde inloglink vraagt eerst en stuurt niets weg', async t => {
+  const { p, net, get } = await open(t, { profile: prof(), history: hist(3), lastSync: 1, dataOwner: 'ik', session: session('ik') }, { linkUser: 'ander', hash: LINK });
+  await p.waitForSelector('#link-no');
+  assert.equal(net.uploads.length, 0);
+  assert.equal((await get('session')).id, 'ik');
+  await p.click('#link-yes'); await p.waitForSelector('#link-err');
+  assert.match(await p.innerText('#link-err'), /ander account/);
+  assert.ok(!net.uploads.some(u => u.user_id === 'ander'));
+});
+
+test('een zelf aangevraagde inloglink werkt meteen', async t => {
+  const { p, net, get } = await open(t, { profile: prof(), syncAsk: { email: 'IK@voorbeeld.nl', t: Date.parse(TODAY + 'T07:50:00Z') } }, { linkUser: 'ik', hash: LINK });
+  await wait(p, () => localStorage.getItem('fit60.dataOwner'));
+  assert.equal((await get('session')).id, 'ik');
+  assert.equal(net.uploads[0].user_id, 'ik');
+});
+
+test('een geplakte link van een ander e-mailadres wordt geweigerd', async t => {
+  const { p, net, get } = await open(t, { profile: prof(), syncEmail: 'ik@voorbeeld.nl' }, { linkUser: 'ander' });
+  await p.click('#nav-profile'); await p.fill('#sync-code', 'https://x/verify?token=abc&type=magiclink'); await p.click('#sync-go');
+  await wait(p, () => /ander e-mailadres/.test(document.querySelector('#sync-msg').textContent));
+  assert.equal(await get('session'), null); assert.equal(net.uploads.length, 0);
+});
+
+test('een gemanipuleerde back-up voert geen code uit', async t => {
+  const x = '<img src=x onerror="window.PWN=1">';
+  const { p } = await open(t, { profile: prof(), history: hist(2) });
+  await p.click('#nav-progress');
+  const evil = { history: [{ date: '2026-12-15', t: x, focus: x, minutes: x, rpe: x, kcal: x, ex: [x], work: { kracht: x } }], remind: '"' + x, weekgoal: x, deleted: [x], usage: { [x]: 1 },
+    profile: { updated: 9e12, name: x, age: x, levels: { kracht: x }, bonus: { kracht: x }, weights: [{ date: x, kg: x }, { date: '2026-12-01', kg: x }], levelLog: [{ date: '2026-12-01', k: x, from: x, to: x, why: x }, { date: '2026-12-01', k: 'kracht', from: x, to: x, why: x }], alert: { date: x }, health: { date: '2026-12-01', a: x }, offer: { k: x, to: x }, answers: { goals: [x] } } };
+  await p.setInputFiles('#imp-file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'fit-thuis', data: evil })) });
+  await wait(p, () => { const m = document.querySelector('#imp-msg'); return m && !m.hidden; });
+  assert.match(await p.innerText('#imp-msg'), /ingelezen/);
+  for (const b of ['.brand', '#nav-progress', '#nav-profile']) { await p.click(b); await settle(p); assert.equal(await p.locator('#view img').count(), 0); }
+  assert.equal(await p.evaluate(() => window.PWN), undefined);
+  assert.deepEqual(p.errors, []);
+});
+
+test('een eigen back-up komt ongewijzigd terug', async t => {
+  const profile = prof({ weights: [{ date: '2026-12-01', kg: 80.5 }], levelLog: [{ date: '2026-12-01', k: 'kracht', from: 2, to: 3, why: 'automatisch' }], lastUp: { kracht: '2026-12-01' }, rpeLog: { kracht: [4, 4] }, alert: { date: '2026-12-20', t: 7, when: 'x', ok: true }, health: health({ hart: true }, { t: 3, cleared: true }) });
+  const { p } = await open(t);
+  const r = await p.evaluate(d => { mergeData(d); return { profile, history }; }, { profile, history: hist(3) });
+  assert.deepEqual(r.profile, profile); assert.deepEqual(r.history, hist(3));
+});
+
+test('cloudgegevens wissen maakt de cloud leeg en houdt het apparaat', async t => {
+  const { p, net, get } = await open(t, { profile: prof(), history: hist(3), lastSync: 1, dataOwner: 'ik', session: session('ik') });
+  await wait(p, () => JSON.parse(localStorage.getItem('fit60.lastSync')) > 1);
+  await p.click('#nav-profile'); await p.click('#sync-wipe'); await p.click('#sync-wipe');
+  await wait(p, () => JSON.parse(localStorage.getItem('fit60.session')) === null);
+  await p.waitForSelector('#sync-send');
+  assert.deepEqual(net.uploads.at(-1).data, {});
+  assert.ok(net.calls.some(u => u.includes('/logout')));
+  assert.equal((await get('history')).length, 3);
+});
+
+test('alles op dit apparaat wissen', async t => {
+  const { p } = await open(t, { profile: prof(), history: hist(3) });
+  await p.click('#nav-progress'); await p.click('#wipe'); await p.click('#wipe');
+  await wait(p, () => !localStorage.getItem('fit60.profile') && document.querySelector('#start'));
+  assert.match(await p.innerText('#view'), /Profiel aanmaken/);
+});
+
+test('training blijft bewaard als de app op het eindscherm sluit', async t => {
+  const { p, get } = await open(t, { profile: prof(), history: hist(8) });
+  await begin(p); await p.clock.runFor(120000); await p.click('#p-stop'); await p.click('#c-save');
+  await p.reload(); await p.click('#fin-go');
+  await p.click('input[name=sym][value="0"]'); await p.click('[data-rpe="5"]'); await p.click('#save');
+  const h = await get('history');
+  assert.equal(h.length, 9); assert.equal(h.at(-1).minutes, 2);
+});
+
+test('pauzes tellen niet mee als trainingstijd', async t => {
+  const { p } = await open(t, { profile: prof(), history: hist(8) });
+  await begin(p); await p.clock.runFor(60000);
+  await p.click('#p-pause'); await p.clock.fastForward(90 * 60000); await p.click('#p-pause');
+  await p.clock.runFor(60000); await p.click('#p-stop'); await p.clock.fastForward(10 * 60000); await p.click('#c-save');
+  assert.match(await p.innerText('.stats'), /^2\s+minuten/);
+});
+
+test('meldingen bij verlopen login en volle opslag', async t => {
+  const { p } = await open(t, { profile: prof(), lastSync: 1, session: { ...session('ik'), expires_at: 1 } }, { refreshFails: true });
+  await p.waitForSelector('#sync-login');
+  await p.evaluate(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'fit60.history') throw new Error('quota'); o.call(this, k, v); }; store.set('history', []); store.set('voice', true); });
+  assert.ok(await p.isVisible('#storage-warn'));
+});

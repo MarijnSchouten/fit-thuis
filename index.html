@@ -1128,10 +1128,21 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('fit60.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) {
     if (k === 'profile' && v && !syncing) v.updated = Date.now();
-    try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); } catch (e) {}
+    try { localStorage.setItem('fit60.' + k, JSON.stringify(v)); storageWarn(k, false); } catch (e) { storageWarn(k, true); }
     if (SYNC_KEYS.includes(k) && !syncing) syncSoon();
   }
 };
+// Zichtbare melding als de browser niets meer kan bewaren (geheugen vol of opslag geblokkeerd).
+const unsaved = new Set();
+function storageWarn(k, failed) {
+  failed ? unsaved.add(k) : unsaved.delete(k);
+  let el = document.getElementById('storage-warn');
+  if (!unsaved.size) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div'); el.id = 'storage-warn'; el.className = 'banner warn-banner'; el.setAttribute('role', 'alert');
+  el.textContent = 'Opslaan lukt niet: de opslag van deze browser is vol of geblokkeerd. Nieuwe trainingen en wijzigingen gaan verloren als je de app sluit.';
+  document.getElementById('view').before(el);
+}
 // Deze gegevens gaan mee naar andere apparaten (zie Synchroniseren).
 const SYNC_KEYS = ['profile', 'history', 'usage', 'deleted', 'weekgoal', 'health', 'remind', 'stem'];
 let syncing = false;
@@ -1150,6 +1161,7 @@ const fmtMin = s => Math.round(s / 60);
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hash(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 const P = () => profile || EXAMPLE;
+const realProfile = () => !!(profile && !profile.example); // alleen de gezondheidscheck ingevuld telt nog niet
 const GOALS = [['fit','Fitter worden'],['sterk','Sterker worden'],['afvallen','Afvallen'],['soepel','Soepeler worden']];
 const OLDGOAL = {1:'fit', 2:'sterk', 3:'afvallen', 4:'soepel'};
 function goalList() {
@@ -1159,7 +1171,7 @@ function goalList() {
 }
 const baseLvl = cat => P().levels[CATKEY[cat]] || 2;
 // Niveau van vandaag: het opgeslagen niveau, maar begrensd door de veiligheidsregels (zie safety()).
-const lvl = cat => { const k = CATKEY[cat], L = baseLvl(cat); if (k !== 'kracht' && k !== 'conditie') return L; return Math.max(1, Math.min(SAFE.cap, L + SAFE.delta)); };
+const lvl = cat => { const k = CATKEY[cat], L = baseLvl(cat); if (k === 'balans') return Math.min(SAFE.balCap, L); if (k === 'souplesse') return L; return Math.max(1, Math.min(SAFE.cap, L + SAFE.delta)); };
 
 /* ---------- Veiligheid (9-12) ----------
    Na een te zware training met hartritmeklachten: de app moet altijd aan de veilige kant blijven.
@@ -1189,7 +1201,8 @@ const ALERT_DAYS = 14;
 function recentAlert() {
   const a = profile && profile.alert; if (!a || !a.date) return null;
   const days = Math.max(0, (Date.now() - new Date(a.date + 'T12:00')) / 86400000);
-  return days < ALERT_DAYS ? Object.assign({daysLeft: Math.ceil(ALERT_DAYS - days)}, a) : null;
+  // Zonder bevestiging van je arts loopt de rustige periode niet af.
+  return days < ALERT_DAYS || !a.ok ? Object.assign({}, a, {daysLeft: Math.max(0, Math.ceil(ALERT_DAYS - days))}) : null;
 }
 function todayCheck(key) { const c = store.get('check', null); return c && c.key === key ? c : null; }
 // Maximale hartslag (220 - leeftijd) als richtlijn; 70% in de veilige modus, anders 80%.
@@ -1199,17 +1212,19 @@ function hrLimit() {
   return {max, pct, bpm: Math.round(max * pct / 5) * 5};
 }
 // Grenzen voor de training van vandaag.
-let SAFE = {cap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
+let SAFE = {cap: 5, balCap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
 function safety(key) {
-  const r = {cap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
+  const r = {cap: 5, balCap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
   const done = history.filter(h => h.complete !== false || h.minutes >= 10);
   if (done.length < 6) { r.high = 0; r.roundsMax = 2; r.why.push('opbouwfase: je eerste 6 trainingen zijn rustiger'); }
   const last = history.length ? history[history.length - 1].date : null;
   if (last && (new Date(key + 'T12:00') - new Date(last + 'T12:00')) / 86400000 >= 10) { r.delta = -1; r.high = 0; r.why.push('je hebt meer dan een week niet getraind, dus we beginnen een niveau lager'); }
   if (heartRisk()) { r.cap = Math.min(r.cap, 3); r.high = 0; }
-  if (safeMode()) { r.cap = 2; r.high = 0; r.roundsMax = 2; r.restPlus = 15; r.why.push('veilige modus vanwege je gezondheidscheck'); }
+  // Balans: wie duizelig is geweest, oefent met steun (en met akkoord van de arts hooguit zonder steun, ogen open).
+  if (healthYes().includes('duizel')) { r.balCap = safeMode() ? 1 : 2; r.why.push('eenvoudige balansoefeningen omdat je duizelig bent geweest'); }
+  if (safeMode()) { r.balCap = Math.min(r.balCap, 2); r.cap = 2; r.high = 0; r.roundsMax = 2; r.restPlus = 15; r.why.push('veilige modus vanwege je gezondheidscheck'); }
   const al = recentAlert();
-  if (al) { r.cap = Math.min(r.cap, 2); r.high = 0; r.roundsMax = Math.min(r.roundsMax, 1); r.restPlus = Math.max(r.restPlus, 20); r.why.push(`je meldde klachten, daarom nog ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} heel rustig`); }
+  if (al) { r.balCap = 1; r.cap = Math.min(r.cap, 2); r.high = 0; r.roundsMax = Math.min(r.roundsMax, 1); r.restPlus = Math.max(r.restPlus, 20); r.why.push(al.daysLeft ? `je meldde klachten, daarom nog ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} heel rustig` : 'je meldde klachten en hebt nog geen akkoord van je arts'); }
   const c = todayCheck(key);
   if (c && c.v === 'moe') { r.delta = Math.min(r.delta, -1); r.high = 0; r.roundsMax = Math.min(r.roundsMax, 2); r.why.push('je voelt je wat moe, dus vandaag lichter'); }
   return r;
@@ -1575,13 +1590,15 @@ function renderHome() {
   const st = stats();
   const doneToday = st.days.has(w.key);
   const resume = loadResume(w.key);
+  const finish = store.get('finish', null);
   let resumeHtml = '';
   if (resume) {
     // welke oefening was bezig: tel de fases (voorbereiding, dan per oefening werk en eventueel rust)
     const flat = resume.parts.flatMap(p => p.steps), stepOf = [0];
     flat.forEach((st, k) => { stepOf.push(k); if (st.rest && k < flat.length - 1) stepOf.push(k + 1); });
-    const nr = (stepOf[Math.min(resume.i, stepOf.length - 1)] || 0) + 1;
-    resumeHtml = `<div class="banner"><p><b>Je was bezig met de training van vandaag.</b> Je kunt verder bij oefening ${nr} van ${flat.length}: ${esc(EXBY[flat[nr - 1].id].n)}.</p><div class="row"><button class="btn-primary" type="button" id="resume">Verder gaan</button><button class="btn-secondary" type="button" id="resume-new">Opnieuw beginnen</button></div></div>`;
+    const ph = resume.phases && resume.phases[resume.i];
+    const nr = (ph ? ph.s : stepOf[Math.min(resume.i, stepOf.length - 1)] || 0) + 1;
+    resumeHtml = `<div class="banner"><p><b>Je was bezig met de training van vandaag.</b> Je kunt verder bij oefening ${nr} van ${flat.length}: ${esc(EXBY[(resume.flat || flat)[nr - 1].id].n)}.</p><div class="row"><button class="btn-primary" type="button" id="resume">Verder gaan</button><button class="btn-secondary" type="button" id="resume-new">Opnieuw beginnen</button></div></div>`;
   }
   const allSteps = w.parts.flatMap(p => p.steps);
   const ws = weekStart(today);
@@ -1593,9 +1610,11 @@ function renderHome() {
     return `<div class="day${isToday ? ' today' : ''}" title="${esc(plan.name)}"><span class="dn">${DAYSHORT[dow]}</span><span class="dot" style="background:var(--${k})"></span><span class="done">${st.days.has(dayKey(d)) ? '✓' : ''}</span></div>`;
   }).join('');
   view.innerHTML = `
+    ${syncBanner()}
+    ${finish ? `<div class="banner"><p><b>Je training van ${NLDATE(finish.date, {weekday:'long', day:'numeric', month:'long'})} is nog niet opgeslagen.</b> Vul nog in hoe het ging.</p><div class="row"><button class="btn-primary" type="button" id="fin-go">Training afronden</button><button class="btn-secondary" type="button" id="fin-drop">Niet opslaan</button></div></div>` : ''}
     ${resumeHtml}
     ${safetyBanner(w)}
-    ${!profile ? `<div class="banner"><p><b>Dit is een voorbeeldtraining op niveau 2.</b> Maak je profiel aan voor een training op jouw niveau.</p><button class="btn-primary" type="button" data-go="profile">Profiel aanmaken</button></div>` : ''}
+    ${!realProfile() ? `<div class="banner"><p><b>Dit is een voorbeeldtraining op niveau 2.</b> Maak je profiel aan voor een training op jouw niveau.</p><button class="btn-primary" type="button" data-go="profile">Profiel aanmaken</button></div>` : ''}
     <div class="card">
       <p class="eyebrow">${today.toLocaleDateString('nl-NL', {weekday:'long', day:'numeric', month:'long'})}</p>
       <h1>Goedendag${name}</h1>
@@ -1621,18 +1640,20 @@ function renderHome() {
         <div class="stat"><b>${st.total}</b><span class="muted">trainingen</span></div>
       </div>
       <div class="field"><span class="muted">Weekdoel: ${weekGoal()} minuten bewegen${st.weekMin >= weekGoal() ? ' · gehaald!' : ''}</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${weekGoal()}" aria-valuenow="${st.weekMin}"><span style="width:${Math.min(100, st.weekMin / weekGoal() * 100)}%"></span></div></div>
-      ${history.length ? `<h3>Laatste trainingen</h3><ul class="list">${history.slice(-5).reverse().map(h => `<li><span>${new Date(h.date + 'T12:00').toLocaleDateString('nl-NL', {weekday:'short', day:'numeric', month:'short'})} · ${esc(h.focus)}</span><span>${h.minutes} min · zwaarte ${h.rpe}/10</span></li>`).join('')}</ul>` : `<p class="muted">Nog geen trainingen. Na je eerste training zie je hier je voortgang.</p>`}
+      ${history.length ? `<h3>Laatste trainingen</h3><ul class="list">${history.slice(-5).reverse().map(h => `<li><span>${new Date(h.date + 'T12:00').toLocaleDateString('nl-NL', {weekday:'short', day:'numeric', month:'short'})} · ${esc(h.focus)}</span><span>${esc(h.minutes)} min · zwaarte ${esc(h.rpe)}/10</span></li>`).join('')}</ul>` : `<p class="muted">Nog geen trainingen. Na je eerste training zie je hier je voortgang.</p>`}
       <button class="btn-secondary" type="button" id="go-progress">Alle voortgang en grafieken</button>
-      ${history.length >= 5 && (!store.get('lastBackup', null) || (Date.now() - new Date(store.get('lastBackup') + 'T12:00')) > 30 * 86400000) ? `<p class="note">Je gegevens staan alleen in deze browser. Maak af en toe een back-up via <a href="#" id="go-backup">Voortgang</a>.</p>` : ''}
+      ${history.length >= 5 && !syncSession() && (!store.get('lastBackup', null) || (Date.now() - new Date(store.get('lastBackup') + 'T12:00')) > 30 * 86400000) ? `<p class="note">Je gegevens staan alleen in deze browser. Maak af en toe een back-up via <a href="#" id="go-backup">Voortgang</a>.</p>` : ''}
     </div>
-    ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}${SAFE.cap < 5 || SAFE.delta < 0 ? `<p class="note">Vandaag train je voor kracht en conditie op niveau ${lvl('onder')} en ${lvl('cardio')} vanwege de veiligheidsregels.</p>` : ''}<p class="muted">Is een training te zwaar, dan gaat het niveau meteen omlaag. Omhoog gaat geleidelijk: hooguit 5 seconden per week langer, en een hoger niveau alleen als jij dat bevestigt. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
+    ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}${SAFE.cap < 5 || SAFE.delta < 0 || SAFE.balCap < 5 ? `<p class="note">Vandaag train je voor kracht, conditie en balans op niveau ${lvl('onder')}, ${lvl('cardio')} en ${lvl('balans')} vanwege de veiligheidsregels.</p>` : ''}<p class="muted">Is een training te zwaar, dan gaat het niveau meteen omlaag. Omhoog gaat geleidelijk: hooguit 5 seconden per week langer, en een hoger niveau alleen als jij dat bevestigt. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
   `;
   $('#start').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); };
   if (resume) { $('#resume').onclick = () => preCheck(() => startPlayer(resume.w, resume)); $('#resume-new').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); }; }
   if ($('#go-health')) $('#go-health').onclick = () => renderHealth(renderHome);
   if ($('#offer-yes')) $('#offer-yes').onclick = () => { const o = profile.offer, before = {...profile.levels}; profile.levels[o.k] = o.to; profile.bonus[o.k] = 0; profile.lastUp = profile.lastUp || {}; profile.lastUp[o.k] = dayKey(new Date()); profile.offer = null; logLevels(before, 'na bevestiging'); store.set('profile', profile); renderHome(); };
   if ($('#offer-no')) $('#offer-no').onclick = () => { profile.offer = null; store.set('profile', profile); renderHome(); };
-  $('#go-progress').onclick = renderProgress;
+  if (finish) { $('#fin-go').onclick = () => showFinish(finish); $('#fin-drop').onclick = () => { store.set('finish', null); renderHome(); }; }
+  if ($('#sync-login')) $('#sync-login').onclick = () => { renderProfile(); $('#sync').scrollIntoView({block: 'start'}); };
+  $('#go-progress').onclick = () => renderProgress();
   if ($('#go-backup')) $('#go-backup').onclick = ev => { ev.preventDefault(); renderProgress(); $('#data').scrollIntoView({block: 'start'}); };
   $('#reshuffle').onclick = () => { store.set('shuffle.' + w.key, store.get('shuffle.' + w.key, 0) + 1); renderHome(); };
   view.querySelectorAll('[data-go="profile"]').forEach(b => b.onclick = renderProfile);
@@ -1657,7 +1678,7 @@ function renderHome() {
 function safetyBanner(w) {
   let h = '';
   const al = recentAlert();
-  if (al) h += `<div class="card alert-card"><h2>Rustig aan</h2><p>Je meldde op ${NLDATE(al.date, {day:'numeric', month:'long'})} klachten. Heb je dit nog niet met je huisarts besproken, doe dat dan eerst. De komende ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} zijn de trainingen kort en rustig.</p></div>`;
+  if (al) h += `<div class="card alert-card"><h2>Rustig aan</h2><p>Je meldde op ${NLDATE(al.date, {day:'numeric', month:'long'})} klachten. Heb je dit nog niet met je huisarts besproken, doe dat dan eerst. ${al.daysLeft ? `De komende ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} zijn de trainingen kort en rustig.` : 'Tot je arts akkoord geeft, blijven de trainingen kort en rustig.'}</p></div>`;
   if (profile && !healthDone()) h += `<div class="banner warn-banner"><p><b>Nieuw: gezondheidscheck.</b> Beantwoord eerst 8 korte vragen, zodat de app je trainingen veilig kan afstemmen.</p><button class="btn-primary" type="button" id="go-health">Gezondheidscheck</button></div>`;
   else if (safeMode() && !al) h += `<div class="banner warn-banner"><p><b>Veilige modus.</b> Je gaf in de gezondheidscheck aan dat er iets met je gezondheid speelt. Overleg met je huisarts. Tot die akkoord geeft, zijn de trainingen rustig en zonder zware oefeningen.</p><button class="btn-secondary" type="button" id="go-health">Check aanpassen</button></div>`;
   if (w.safe && w.safe.why.length) h += `<p class="note">Vandaag rustiger: ${w.safe.why.join('; ')}.</p>`;
@@ -1667,7 +1688,9 @@ function safetyBanner(w) {
 
 // Check voor elke training. Binnen 3 uur na een eerdere check van vandaag wordt niet opnieuw gevraagd.
 function preCheck(go) {
-  if (profile && !healthDone()) return renderHealth(() => preCheck(go));
+  // Een training die nog niet is afgerond (zwaarte, klachten) gaat voor: die antwoorden bepalen wat veilig is.
+  if (store.get('finish', null)) return showFinish(store.get('finish'));
+  if (!healthDone()) return renderHealth(() => preCheck(go));
   const key = dayKey(new Date()), c = todayCheck(key);
   // Na gemelde klachten: eerst bevestigen dat je met je arts hebt overlegd.
   const al = recentAlert();
@@ -1675,7 +1698,7 @@ function preCheck(go) {
     stopPlayer();
     view.innerHTML = `<div class="card alert-card"><p class="eyebrow">Na je klachten</p><h1>Heb je met je arts overlegd?</h1>
       <p>Je meldde op ${NLDATE(al.date, {day:'numeric', month:'long'})} klachten zoals pijn op de borst, hartkloppingen of duizeligheid. Train pas weer als je huisarts of cardioloog zegt dat het kan.</p>
-      <p class="muted">Daarna zijn de trainingen nog ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} kort en rustig.</p>
+      ${al.daysLeft ? `<p class="muted">Daarna zijn de trainingen nog ${al.daysLeft} ${al.daysLeft === 1 ? 'dag' : 'dagen'} kort en rustig.</p>` : ''}
       <div class="stack"><button class="btn-primary" type="button" id="al-ok">Ja, mijn arts zegt dat ik rustig mag trainen</button><button class="btn-secondary" type="button" id="al-no">Nee, nog niet</button></div></div>`;
     $('#al-ok').onclick = () => { profile.alert.ok = true; store.set('profile', profile); preCheck(go); };
     $('#al-no').onclick = renderHome;
@@ -1702,7 +1725,11 @@ function preCheck(go) {
   $('#pc-back').onclick = renderHome;
   view.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
     const v = b.dataset.v;
-    if (v === 'klacht') { store.set('check', {key, v, t: Date.now()}); return alertScreen('voor de training'); }
+    if (v === 'klacht') {
+      store.set('check', {key, v, t: Date.now()});
+      if (!(profile.alert && profile.alert.date === key)) lowerForAlert(); // niet twee keer op één dag omlaag
+      return alertScreen('voor de training');
+    }
     if (v === 'ziek') {
       view.innerHTML = `<div class="card"><h1>Neem vandaag rust</h1><p>Met koorts, griep of maagklachten train je niet: je hart wordt dan extra belast. Train weer als je een dag zonder koorts bent.</p><p class="muted">Alleen een lichte verkoudheid zonder koorts? Dan kun je rustig wat bewegen met lichte mobiliteitsoefeningen.</p>
         <div class="stack"><button class="btn-primary" type="button" id="z-rest">Vandaag overslaan</button><button class="btn-secondary" type="button" id="z-light">Lichte mobiliteitsoefeningen doen</button></div></div>`;
@@ -1723,10 +1750,10 @@ function renderHealth(after) {
   view.innerHTML = `<form class="card" id="hf">
       <p class="eyebrow">Gezondheidscheck</p>
       <h1>Kun je veilig trainen?</h1>
-      <p class="muted">Deze vragen komen uit de internationale PAR-Q-vragenlijst. Je antwoorden blijven bij jou en bepalen hoe zwaar de app je laat trainen.</p>
+      <p class="muted">Deze vragen komen uit de internationale PAR-Q-vragenlijst. Je antwoorden bepalen hoe zwaar de app je laat trainen. ${syncSession() ? 'Omdat je synchroniseert, worden ze met je profiel bewaard in je eigen afgeschermde cloudopslag.' : 'Ze blijven op dit apparaat, tenzij je synchroniseren aanzet.'}</p>
       ${HEALTHQ.map(([k, q]) => `<fieldset><legend>${q}</legend><div class="choices"><label><input type="radio" name="h-${k}" value="1" ${h.a[k] === true ? 'checked' : ''} required> Ja</label><label><input type="radio" name="h-${k}" value="0" ${h.a[k] === false ? 'checked' : ''} required> Nee</label></div></fieldset>`).join('')}
       <div id="hf-yes" hidden>
-        <p class="note">Je beantwoordde een of meer vragen met ja. <b>Overleg eerst met je huisarts</b> voordat je zwaarder gaat trainen. Tot die tijd staat de app in de veilige modus: hooguit niveau 2 voor kracht en conditie, kortere oefeningen, langere rust en geen burpees, mountain climbers, jumping jacks of schaatspassen.</p>
+        <p class="note">Je beantwoordde een of meer vragen met ja. <b>Overleg eerst met je huisarts</b> voordat je zwaarder gaat trainen. Tot die tijd staat de app in de veilige modus: hooguit niveau 2 voor kracht, conditie en balans, kortere oefeningen, langere rust en geen burpees, mountain climbers, jumping jacks of schaatspassen.</p>
         <label class="check"><input type="checkbox" id="hf-ok" ${h.cleared ? 'checked' : ''}> Mijn arts heeft gezegd dat ik zelfstandig mag trainen</label>
         <p class="muted" style="font-size:.92rem">Ook met akkoord van je arts blijft de app bij hart-, bloeddruk- of ritmeklachten voorzichtig: hooguit niveau 3 voor kracht en conditie en geen hoog-intensieve oefeningen.</p>
       </div>
@@ -1741,7 +1768,7 @@ function renderHealth(after) {
     const a = {}; HEALTHQ.forEach(([k]) => a[k] = (f.querySelector(`input[name="h-${k}"]:checked`) || {}).value === '1');
     const yes = Object.values(a).some(Boolean);
     if (!profile) profile = JSON.parse(JSON.stringify(EXAMPLE));
-    profile.health = {a, date: dayKey(new Date()), cleared: yes && $('#hf-ok').checked};
+    profile.health = {a, date: dayKey(new Date()), t: Date.now(), cleared: yes && $('#hf-ok').checked};
     store.set('profile', profile);
     (after || renderHome)();
   });
@@ -1752,9 +1779,9 @@ function renderProfile() {
   const p = profile || {};
   const a = p.answers || {};
   const radios = (name, opts, val) => `<div class="choices">${opts.map((o, i) => `<label><input type="radio" name="${name}" id="${name}-${i}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''} required> ${o}</label>`).join('')}</div>`;
-  view.innerHTML = `${profile ? '' : syncCard()}
+  view.innerHTML = `${realProfile() ? '' : syncCard()}
     <form class="card" id="pf">
-      <h1>${profile ? 'Profiel aanpassen' : 'Profiel aanmaken'}</h1>
+      <h1>${realProfile() ? 'Profiel aanpassen' : 'Profiel aanmaken'}</h1>
       <p class="muted">Met deze vragen bepaalt de app je startniveau voor kracht, conditie, balans en souplesse.</p>
       <div class="field"><label for="pf-name">Voornaam</label><input type="text" id="pf-name" value="${esc(p.name || '')}" autocomplete="given-name"></div>
       <div class="grid2">
@@ -1780,7 +1807,7 @@ function renderProfile() {
         <button class="btn-primary" type="submit">Opslaan</button>
         <button class="btn-secondary" type="button" id="pf-cancel">Terug</button>
       </div>
-    </form>${profile ? syncCard() : ''}`;
+    </form>${realProfile() ? syncCard() : ''}`;
   wireSyncCard(renderProfile);
   $('#pf-cancel').onclick = renderHome;
   if ($('#pf-health')) $('#pf-health').onclick = () => renderHealth(renderProfile);
@@ -1807,7 +1834,7 @@ function renderProfile() {
       weights: prev && prev.weights ? prev.weights : [], levelLog: prev && prev.levelLog ? prev.levelLog : [],
       health: prev && prev.health, alert: prev && prev.alert, lastUp: prev && prev.lastUp, offer: prev && prev.offer
     };
-    if (prev && prev.levels) logLevels(prev.levels, 'nieuwe profielantwoorden');
+    if (prev && prev.levels && !prev.example) logLevels(prev.levels, 'nieuwe profielantwoorden');
     if (profile.weight) {
       const t = dayKey(new Date()); profile.weights = profile.weights.filter(x => x.date !== t); profile.weights.push({date:t, kg:Number(profile.weight)});
     }
@@ -1833,13 +1860,16 @@ function saveResume() {
   if (!player) return;
   const w = player.w;
   store.set('resume', { key: w.key, focus: w.focus, total: w.total, i: player.i, t: Date.now(),
-    elapsed: Date.now() - player.started, workDone: player.workDone,
+    elapsed: activeMs(player), begin: player.begin, workDone: player.workDone,
+    // de training zoals die nu is, dus ook als de rest lichter is gemaakt
+    flat: player.flat.map(st => ({ id: st.ex.id, dur: st.dur, rest: st.rest, restLabel: st.restLabel || '', L: st.L, part: st.part })),
+    phases: player.phases.map(ph => ({ type: ph.type, dur: ph.dur, s: player.flat.indexOf(ph.step), label: ph.label || '' })),
     parts: w.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ id: st.ex.id, dur: st.dur, rest: st.rest, restLabel: st.restLabel || '', L: st.L })) })), tooHard: player.tooHard || false });
 }
 function loadResume(todayKey) {
   const r = store.get('resume', null);
   if (!r) return null;
-  if (r.key !== todayKey || Date.now() - r.t > 16 * 3600000 || !r.parts.every(p => p.steps.every(st => EXBY[st.id]))) { store.set('resume', null); return null; }
+  if (r.key !== todayKey || Date.now() - r.t > 16 * 3600000 || !r.parts.every(p => p.steps.every(st => EXBY[st.id])) || (r.flat && !r.flat.every(st => EXBY[st.id]))) { store.set('resume', null); return null; }
   r.w = { key: r.key, focus: r.focus, total: r.total, parts: r.parts.map(p => ({ label: p.label, steps: p.steps.map(st => ({ ex: EXBY[st.id], dur: st.dur, rest: st.rest, restLabel: st.restLabel, L: st.L })) })) };
   return r;
 }
@@ -1849,28 +1879,37 @@ function startPlayer(w, resume) {
   keepAwake();
   stemPreload();
   musicUnlock();
-  const phases = [];
-  const flat = w.parts.flatMap(p => p.steps.map(s => ({...s, part:p.label})));
+  let phases = [];
+  const saved = resume && resume.phases && resume.flat;
+  const flat = saved ? resume.flat.map(st => ({...st, ex: EXBY[st.id]})) : w.parts.flatMap(p => p.steps.map(s => ({...s, part:p.label})));
   phases.push({type:'prep', dur:10, step:flat[0]});
   flat.forEach((s, i) => {
     phases.push({type:'work', dur:s.dur, step:s, idx:i});
     if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
   });
-  player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now()};
-  if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; player.tooHard = resume.tooHard; }
+  if (saved) phases = resume.phases.map(ph => ({type: ph.type, dur: ph.dur, step: flat[ph.s], label: ph.label, ...(ph.type === 'work' ? {idx: ph.s} : {})}));
+  player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now(), begin:Date.now(), pausedMs:0, pausedAt:0};
+  if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; player.begin = resume.begin || player.started; player.tooHard = resume.tooHard; }
   // na een onderbreking begint de huidige oefening opnieuw, met de aankondiging erbij
   const ri = resume ? Math.min(resume.i, phases.length - 1) : 0;
   enterPhase(ri > 0 && phases[ri].type === 'work' && phases[ri - 1].type === 'rest' ? ri - 1 : ri);
   player.timer = setInterval(tick, 200);
 }
 
+// Actieve tijd: pauzes tellen niet mee als trainingstijd.
+function activeMs(p) { return Math.max(0, Date.now() - p.started - p.pausedMs - (p.pausedAt ? Date.now() - p.pausedAt : 0)); }
+function setPaused(p, on) {
+  if (on && !p.pausedAt) p.pausedAt = Date.now();
+  if (!on && p.pausedAt) { p.pausedMs += Date.now() - p.pausedAt; p.pausedAt = 0; }
+  p.paused = on;
+}
 function enterPhase(i) {
   if (!player) return;
   if (i >= player.phases.length) return finishWorkout(true);
   player.i = i; player.said = {};
   saveResume();
   const ph = player.phases[i];
-  player.end = Date.now() + ph.dur * 1000; player.paused = false;
+  player.end = Date.now() + ph.dur * 1000; setPaused(player, false);
   musicPause(false); musicPlay(trackFor(ph.step));
   drawPlayer();
   const e = ph.step.ex, L = lvl(e.c);
@@ -1964,8 +2003,8 @@ function updateTimer(left, dur) {
 }
 function togglePause() {
   if (!player) return;
-  if (player.paused) { player.end = Date.now() + player.remaining; player.paused = false; say([S.verder]); }
-  else { player.remaining = player.end - Date.now(); player.paused = true; hush(); }
+  if (player.paused) { player.end = Date.now() + player.remaining; setPaused(player, false); say([S.verder]); }
+  else { player.remaining = player.end - Date.now(); setPaused(player, true); hush(); }
   if (player.anim) player.anim.setPaused(player.paused);
   musicPause(player.paused);
   $('#p-pause').textContent = player.paused ? 'Verder' : 'Pauze';
@@ -2014,12 +2053,16 @@ function askTooHard() {
     $('#confirm-slot').innerHTML = '';
     // de huidige oefening stopt meteen: eerst even rust
     if (cur.type === 'work') { p.phases.splice(p.i + 1, 0, {type: 'rest', dur: 45, step: p.flat[cur.idx + 1] || cur.step, label: 'Rustig aan. Haal rustig adem.'}); enterPhase(p.i + 1); }
-    else { p.end = Date.now() + p.remaining + 20000; p.paused = false; musicPause(false); if (p.anim) p.anim.setPaused(false); drawPlayer(); }
+    else { p.end = Date.now() + p.remaining + 20000; setPaused(p, false); musicPause(false); if (p.anim) p.anim.setPaused(false); drawPlayer(); }
   };
+}
+function lowerForAlert() {
+  if (!profile) return;
+  const before = {...profile.levels}; adjustLevels(['kracht', 'conditie'], 10, {alert: true}); logLevels(before, 'klachten gemeld');
 }
 // Scherm bij klachten: niet verder trainen, advies, en 14 dagen de veilige modus.
 function alertScreen(when) {
-  if (profile) { profile.alert = {date: dayKey(new Date()), when}; store.set('profile', profile); }
+  if (profile) { profile.alert = {date: dayKey(new Date()), t: Date.now(), when}; store.set('profile', profile); }
   store.set('resume', null);
   view.innerHTML = `<div class="card alert-card">
       <p class="eyebrow">Veiligheid gaat voor</p>
@@ -2030,7 +2073,7 @@ function alertScreen(when) {
         <li>Hartkloppingen, een onregelmatige hartslag of duizeligheid: neem contact op met je huisarts of de huisartsenpost, ook als het weer over is.</li>
         <li>Train pas weer als je arts zegt dat het kan.</li>
       </ul>
-      <p class="note">De app staat de komende ${ALERT_DAYS} dagen in de veilige modus: korte, rustige trainingen zonder zware oefeningen. Je niveaus voor kracht en conditie zijn een stap omlaag gezet.</p>
+      <p class="note">De app staat minstens ${ALERT_DAYS} dagen in de veilige modus, en in elk geval tot je bevestigt dat je arts akkoord is: korte, rustige trainingen zonder zware oefeningen. Je niveaus voor kracht en conditie zijn een stap omlaag gezet, als ze niet al op 1 stonden. Je balansoefeningen doe je met steun.</p>
       <button class="btn-primary btn-big" type="button" id="al-home">Naar het overzicht</button>
     </div>`;
   $('#al-home').onclick = renderHome;
@@ -2040,21 +2083,30 @@ function finishWorkout(complete, opt = {}) {
   const p = player; clearInterval(p.timer); stopAnim(); musicStop(); document.body.classList.remove('training');
   store.set('resume', null);
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-  const minutes = Math.max(1, Math.round((Date.now() - p.started) / 60000));
-  const workSecs = Object.values(p.workDone).reduce((a, b) => a + b, 0);
   if (complete) say([S.klaar]);
-  const usedIds = [...new Set(p.flat.map(s => s.ex.id))];
+  const st0 = new Date(p.begin);
+  const rec = {date: dayKey(st0), t: `${dayKey(st0)}T${pad(st0.getHours())}:${pad(st0.getMinutes())}:00`, focus: p.w.focus,
+    minutes: Math.max(1, Math.round(activeMs(p) / 60000)), work: p.workDone, complete, ex: [...new Set(p.flat.map(s => s.ex.id))], tooHard: !!p.tooHard};
   player = null;
-  const st0 = new Date(p.started);
-  const mkEntry = (rpe, extra) => Object.assign({date: dayKey(st0), t: `${dayKey(st0)}T${pad(st0.getHours())}:${pad(st0.getMinutes())}:00`, focus: p.w.focus, minutes, rpe, work: p.workDone, complete, ex: usedIds, kcal: estKcal(minutes, rpe)}, p.tooHard ? {tooHard: true} : {}, extra || {});
-  const cats = Object.keys(p.workDone).filter(k => p.workDone[k] > 0);
-  // Klachten tijdens de training: opslaan, niveaus omlaag en het adviesscherm tonen.
-  const doAlert = when => {
-    history.push(mkEntry(10, {alert: when})); store.set('history', history);
-    if (profile) { const before = {...profile.levels}; adjustLevels(['kracht', 'conditie'], 10, {alert: true}); logLevels(before, 'klachten gemeld'); }
-    alertScreen(when);
-  };
-  if (opt.alert) { hush(); return doAlert(opt.alert); }
+  if (opt.alert) { hush(); return finishAlert(rec, opt.alert); }
+  // Meteen bewaren: sluit je de app op dit scherm, dan kun je de training later alsnog afronden.
+  store.set('finish', rec);
+  showFinish(rec);
+}
+function mkEntry(rec, rpe, extra) {
+  const {tooHard, ...e} = rec;
+  return Object.assign(e, {rpe, kcal: estKcal(rec.minutes, rpe)}, tooHard ? {tooHard: true} : {}, extra || {});
+}
+// Klachten tijdens of na de training: opslaan, niveaus omlaag en het adviesscherm tonen.
+function finishAlert(rec, when) {
+  history.push(mkEntry(rec, 10, {alert: when})); store.set('history', history); store.set('finish', null);
+  lowerForAlert();
+  alertScreen(when);
+}
+function showFinish(rec) {
+  const {complete, minutes, ex: usedIds} = rec;
+  const workSecs = Object.values(rec.work).reduce((a, b) => a + b, 0);
+  const cats = Object.keys(rec.work).filter(k => rec.work[k] > 0);
   let chosen = 0, symptoms = null;
   view.innerHTML = `
     <div class="card">
@@ -2084,12 +2136,11 @@ function finishWorkout(complete, opt = {}) {
   $('#save').onclick = () => {
     const now = Date.now();
     usedIds.forEach(id => usage[id] = now); store.set('usage', usage);
-    if (symptoms) return doAlert('na de training');
-    const entry = mkEntry(chosen);
-    history.push(entry);
-    store.set('history', history);
+    if (symptoms) return finishAlert(rec, 'na de training');
+    history.push(mkEntry(rec, chosen));
+    store.set('history', history); store.set('finish', null);
     const before = profile ? {...profile.levels} : null;
-    const msgs = profile ? adjustLevels(cats, chosen, {tooHard: p.tooHard}) : [];
+    const msgs = profile ? adjustLevels(cats, chosen, {tooHard: rec.tooHard}) : [];
     logLevels(before, 'automatisch');
     if (msgs.length) {
       const a = $('#adj'); a.hidden = false; a.textContent = msgs.join(' ');
@@ -2292,23 +2343,31 @@ function renderProgress(keep) {
     </div>
     <div class="card">
       <h2>Alle trainingen</h2>
-      ${history.length ? `<ul class="list" id="hist">${history.map((h, i) => [h, i]).reverse().slice(0, histShow).map(([h, i]) => `<li><span>${NLDATE(h.date)} · ${esc(h.focus)}${h.complete === false ? ' <span class="muted">(gestopt)</span>' : ''}</span><span>${h.minutes} min · zwaarte ${h.rpe || '–'}/10 <button type="button" class="mini" data-del="${i}">Verwijderen</button></span></li>`).join('')}</ul>${history.length > histShow ? `<button class="btn-quiet" type="button" id="more">Meer tonen (${history.length - histShow} oudere)</button>` : ''}` : `<p class="muted">Nog geen trainingen.</p>`}
+      ${history.length ? `<ul class="list" id="hist">${history.map((h, i) => [h, i]).reverse().slice(0, histShow).map(([h, i]) => `<li><span>${NLDATE(h.date)} · ${esc(h.focus)}${h.complete === false ? ' <span class="muted">(gestopt)</span>' : ''}</span><span>${esc(h.minutes)} min · zwaarte ${esc(h.rpe || '–')}/10 <button type="button" class="mini" data-del="${i}">Verwijderen</button></span></li>`).join('')}</ul>${history.length > histShow ? `<button class="btn-quiet" type="button" id="more">Meer tonen (${history.length - histShow} oudere)</button>` : ''}` : `<p class="muted">Nog geen trainingen.</p>`}
     </div>
     <div class="card" id="data">
       <h2>Back-up en andere apparaten</h2>
-      <p class="muted">Je gegevens staan alleen in deze browser. Maak een back-up om ze te bewaren of om op een ander apparaat (telefoon, laptop) verder te gaan: sla het bestand op, bijvoorbeeld in iCloud Drive, en open het daar met "Back-up inlezen".</p>
+      <p class="muted">${syncSession() ? 'Je gegevens staan in deze browser en in je eigen cloudopslag.' : 'Je gegevens staan alleen in deze browser.'} Maak een back-up om ze te bewaren of om op een ander apparaat (telefoon, laptop) verder te gaan: sla het bestand op, bijvoorbeeld in iCloud Drive, en open het daar met "Back-up inlezen".</p>
       <div class="row">
         <button class="btn-primary" type="button" id="exp">Back-up maken</button>
         <label class="btn btn-secondary" for="imp-file">Back-up inlezen</label><input type="file" id="imp-file" accept=".json,application/json" hidden>
         <button class="btn-quiet" type="button" id="csv">Trainingen als CSV</button>
       </div>
-      <p class="muted" style="font-size:.92rem">Bij inlezen worden trainingen en metingen samengevoegd: niets gaat verloren en dubbele trainingen worden overgeslagen. Je profiel neem je alleen over als dit apparaat er nog geen heeft.</p>
+      <p class="muted" style="font-size:.92rem">Bij inlezen worden trainingen en metingen samengevoegd: niets gaat verloren en dubbele trainingen worden overgeslagen. Van je profiel blijft de nieuwste versie staan.</p>
       <p id="imp-msg" class="note" hidden></p>
+      <details id="privacy">
+        <summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Privacy: wat wordt waar bewaard?</summary>
+        <p>In deze browser staan je profiel, gezondheidsantwoorden, gewicht en trainingen. Een back-upbestand bevat dezelfde gegevens; bewaar het dus op een veilige plek.</p>
+        <p>Alleen als je inlogt om te synchroniseren, gaan deze gegevens en je e-mailadres naar de database van Fit Thuis bij Supabase. Andere gebruikers kunnen er niet bij; de beheerder van de app technisch gezien wel.</p>
+        <p>De app haalt lettertypen op bij Google en 3D-software bij jsDelivr. Die zien daarbij je IP-adres, maar niet je gegevens.</p>
+      </details>
+      <div class="row"><button class="btn-quiet" type="button" id="wipe">Alles op dit apparaat wissen</button></div>
+      <p id="wipe-msg" class="note" hidden></p>
     </div>
     <div class="card">
       <h2>Dagelijkse herinnering</h2>
       <p class="muted">Zet een dagelijkse afspraak met melding in je agenda (iPhone, Mac, Outlook, Google). Je kunt hem daar altijd weer verwijderen.</p>
-      <div class="row"><input type="time" id="rt" value="${remind}" aria-label="Tijd van de herinnering" style="flex:0 1 160px"><button class="btn-secondary" type="button" id="ics">Zet in agenda</button></div>
+      <div class="row"><input type="time" id="rt" value="${esc(remind)}" aria-label="Tijd van de herinnering" style="flex:0 1 160px"><button class="btn-secondary" type="button" id="ics">Zet in agenda</button></div>
     </div>
     ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : `<div class="card">
       <h2>Fit Thuis als app</h2>
@@ -2331,6 +2390,7 @@ function renderProgress(keep) {
   $('#exp').onclick = exportData;
   $('#imp-file').onchange = e => { const f = e.target.files[0]; if (f) importData(f); };
   $('#csv').onclick = exportCsv;
+  $('#wipe').onclick = () => confirmTwice($('#wipe'), $('#wipe-msg'), syncSession() ? 'Dit wist alles op dit apparaat en logt je uit. Wat al gesynchroniseerd is, blijft in de cloud staan. Tik nog een keer om door te gaan.' : 'Dit wist je profiel en al je trainingen op dit apparaat en kan niet ongedaan worden gemaakt. Maak zo nodig eerst een back-up. Tik nog een keer om door te gaan.', async () => { await syncLogout(); wipeLocal(); });
   if ($('#inst')) $('#inst').onclick = () => { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; renderProgress(true); }); };
   $('#ics').onclick = () => { store.set('remind', $('#rt').value || '09:00'); downloadIcs($('#rt').value || '09:00'); };
   if (keep !== true) window.scrollTo(0, 0);
@@ -2350,7 +2410,7 @@ function exportData() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.') && !['fit60.session', 'fit60.syncError', 'fit60.resume'].includes(k)) data[k.slice(6)] = store.get(k.slice(6), null);
+    if (k && k.startsWith('fit60.') && !k.startsWith('fit60.shuffle.') && !['fit60.session', 'fit60.syncError', 'fit60.resume', 'fit60.finish', 'fit60.syncAsk', 'fit60.syncLost', 'fit60.dataOwner', 'fit60.syncEmail', 'fit60.lastSync'].includes(k)) data[k.slice(6)] = store.get(k.slice(6), null);
   }
   download(`fit-thuis-back-up-${dayKey(new Date())}.json`, JSON.stringify({app: 'fit-thuis', version: 1, exported: new Date().toISOString(), data}, null, 1), 'application/json');
   store.set('lastBackup', dayKey(new Date()));
@@ -2377,10 +2437,20 @@ async function syncToken() {
   try {
     const j = await supa('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: ses.refresh_token }) }, false);
     syncSaveSession(j); return j.access_token;
-  } catch (e) { if (/invalid|not found|revoked/i.test(e.message)) store.set('session', null); return null; }
+  } catch (e) { if (/invalid|not found|revoked/i.test(e.message)) { store.set('session', null); store.set('syncLost', ses.email || true); if (view.querySelector('#start')) renderHome(); } return null; }
 }
 function syncSaveSession(j) { store.set('session', { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || (syncSession() || {}).email, id: (j.user && j.user.id) || (syncSession() || {}).id }); }
-async function syncSendCode(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); }
+async function syncSendCode(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); store.set('syncAsk', { email, t: Date.now() }); }
+const sameMail = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+// Pas na deze controle wordt er ingelogd en gesynchroniseerd: gegevens van account A gaan nooit naar account B.
+async function syncAccept(j) {
+  const owner = store.get('dataOwner', null), id = j.user && j.user.id;
+  if (!id) throw new Error('het account kon niet worden gecontroleerd');
+  if (owner && owner !== id) throw new Error('op dit apparaat staan nog gegevens van een ander account. Wis die eerst via Voortgang, "Alles op dit apparaat wissen"');
+  if (!owner && store.get('lastSync', null) && syncSession() && syncSession().id !== id) throw new Error('je bent al ingelogd met een ander account. Log daar eerst uit');
+  store.set('syncAsk', null); store.set('syncLost', null);
+  syncSaveSession(j); await syncNow(); profile = store.get('profile', null); history = store.get('history', []);
+}
 // Inloggen via de link uit de e-mail: Supabase stuurt je terug met de sessie in het #-deel van de URL.
 async function syncFromLink() {
   if (!syncOn() || !/access_token=/.test(location.hash)) return false;
@@ -2388,8 +2458,19 @@ async function syncFromLink() {
   try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   const j = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || 0, expires_in: Number(h.get('expires_in')) || 3600 };
   if (!j.access_token || !j.refresh_token) return false;
+  const fail = t => { view.innerHTML = `<div class="card"><h1>Inloggen lukte niet</h1><p id="link-err"></p><button class="btn-primary" type="button" id="link-home">Naar het overzicht</button></div>`; $('#link-err').textContent = t; $('#link-home').onclick = renderHome; return true; };
   try { const r = await fetch(SUPA_URL + '/auth/v1/user', { cache: 'no-store', headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + j.access_token } }); if (r.ok) j.user = await r.json(); } catch (e) {}
-  syncSaveSession(j); await syncNow(); profile = store.get('profile', null); history = store.get('history', []); renderProfile(); return true;
+  if (!j.user || !j.user.id || !j.user.email) return fail('Het account bij deze link kon niet worden gecontroleerd. Controleer je internetverbinding en vraag een nieuwe link aan.');
+  const go = async () => { try { await syncAccept(j); renderProfile(); } catch (e) { fail('Inloggen lukte niet: ' + e.message + '.'); } };
+  const ask = store.get('syncAsk', null);
+  // Alleen een link die je hier zelf net hebt aangevraagd logt vanzelf in. Anders eerst vragen: een link van
+  // iemand anders zou je gegevens naar diens account sturen.
+  if (ask && Date.now() - ask.t < 86400000 && sameMail(ask.email, j.user.email)) { await go(); return true; }
+  view.innerHTML = `<div class="card alert-card"><h1>Wil je inloggen als ${esc(j.user.email)}?</h1>
+    <p>Deze inloglink is niet in deze browser aangevraagd. Log alleen in als dit <b>jouw e-mailadres</b> is. Je profiel, gezondheidsantwoorden en trainingen worden daarna met dit account gedeeld.</p>
+    <div class="stack"><button class="btn-secondary" type="button" id="link-yes">Ja, dit is mijn e-mailadres</button><button class="btn-primary" type="button" id="link-no">Nee, niet inloggen</button></div></div>`;
+  $('#link-yes').onclick = go; $('#link-no').onclick = () => { renderHome(); syncNow(); };
+  return true;
 }
 // Inloggen met de code uit de e-mail, of met de gekopieerde link uit de e-mail. Dat laatste is nodig voor
 // de app op het beginscherm van een iPhone/iPad: tikken op de link opent Safari, en Safari bewaart zijn
@@ -2405,7 +2486,8 @@ function syncParseInput(txt) {
 async function syncVerify(email, token) {
   const body = typeof token === 'object' && token.token_hash ? { type: token.type, token_hash: token.token_hash } : { type: 'email', email, token: typeof token === 'object' ? token.code : token };
   const j = await supa('/auth/v1/verify', { method: 'POST', body: JSON.stringify(body) }, false);
-  syncSaveSession(j); await syncNow();
+  if (!sameMail(j.user && j.user.email, email)) throw new Error('deze link hoort bij een ander e-mailadres dan je hebt ingevuld');
+  await syncAccept(j);
 }
 function syncLocal() { const d = {}; SYNC_KEYS.forEach(k => { const v = store.get(k, null); if (v != null) d[k] = v; }); return d; }
 async function syncNow() {
@@ -2419,26 +2501,57 @@ async function syncNow() {
     // Eerste keer op dit apparaat: het profiel uit de cloud gaat voor, ook als hier al een (nieuwer) profiel
     // is ingevuld. Zo overschrijft een nieuw of leeg apparaat nooit wat er al in de cloud staat.
     try { if (rows && rows[0] && rows[0].data) r = mergeData(rows[0].data, { cloudFirst: !store.get('lastSync', null) }); } finally { syncing = false; }
-    const ses = syncSession();
+    const ses = syncSession(); if (!ses) return false; // intussen uitgelogd
     await supa('/rest/v1/fit_data?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: ses.id, data: syncLocal(), updated_at: new Date().toISOString() }) });
-    store.set('lastSync', Date.now());
+    store.set('lastSync', Date.now()); store.set('dataOwner', ses.id); store.set('syncError', null);
     if ((r.added || r.profileTaken) && !player && typeof onSynced === 'function') onSynced();
     return true;
   } catch (e) { store.set('syncError', String(e.message || e)); return false; }
   finally { syncBusy = false; if (syncAgain) { syncAgain = false; syncSoon(); } }
 }
 function syncSoon() { if (!syncOn() || !syncSession()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 2000); }
-function syncLogout() { store.set('session', null); store.set('lastSync', null); }
+async function syncLogout() {
+  const ses = syncSession(); clearTimeout(syncTimer); syncTimer = null; syncAgain = false;
+  store.set('session', null); store.set('lastSync', null); store.set('syncLost', null); store.set('syncError', null); store.set('syncAsk', null);
+  if (ses) try { await fetch(SUPA_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + ses.access_token } }); } catch (e) {}
+}
+// Alles van Fit Thuis uit deze browser verwijderen en opnieuw beginnen.
+function wipeLocal() {
+  Object.keys(localStorage).filter(k => k.startsWith('fit60.')).forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+// Gegevens in de cloud leegmaken; het apparaat zelf houdt zijn gegevens.
+async function syncWipeCloud() {
+  const ses = syncSession(); if (!ses) throw new Error('niet ingelogd');
+  for (let n = 0; syncBusy && n < 50; n++) await new Promise(r => setTimeout(r, 200));
+  if (syncBusy) throw new Error('er loopt nog een synchronisatie');
+  clearTimeout(syncTimer); syncBusy = true;
+  try { await supa('/rest/v1/fit_data?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: ses.id, data: {}, updated_at: new Date().toISOString() }) }); }
+  finally { syncBusy = false; }
+  await syncLogout();
+}
+function confirmTwice(btn, msg, text, fn) {
+  if (btn.dataset.sure) return fn();
+  btn.dataset.sure = '1'; btn.textContent = 'Ja, definitief wissen'; msg.hidden = false; msg.textContent = text;
+}
+// Melding op het overzicht als synchroniseren ongemerkt zou stoppen.
+function syncBanner() {
+  if (store.get('syncLost', null) && !syncSession()) return `<div class="banner warn-banner"><p><b>Synchroniseren is gestopt.</b> Je login is verlopen. Log opnieuw in om je trainingen op al je apparaten bij te houden.</p><button class="btn-secondary" type="button" id="sync-login">Opnieuw inloggen</button></div>`;
+  const last = store.get('lastSync', null);
+  if (syncSession() && store.get('syncError', null) && last && Date.now() - last > 2 * 86400000) return `<p class="note">Synchroniseren lukt niet sinds ${new Date(last).toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long'})}. Je trainingen staan wel op dit apparaat.</p>`;
+  return '';
+}
 // Na binnengekomen gegevens het huidige scherm verversen (niet tijdens een training).
 function onSynced() { if (view.querySelector('#pf')) return; if (view.querySelector('#data')) renderProgress(true); else if (view.querySelector('#start')) renderHome(); }
 function syncCard() {
   if (!syncOn()) return '';
   const ses = syncSession(), last = store.get('lastSync', null);
-  return `<div class="card" id="sync"><h2>${!ses && !profile ? 'Al een profiel op een ander apparaat? Log eerst in' : 'Synchroniseren tussen apparaten'}</h2>${ses ? `
+  return `<div class="card" id="sync"><h2>${!ses && !realProfile() ? 'Al een profiel op een ander apparaat? Log eerst in' : 'Synchroniseren tussen apparaten'}</h2>${ses ? `
     <p>Ingelogd als <b>${esc(ses.email || '')}</b>. Je profiel en trainingen worden automatisch bijgewerkt op al je apparaten.</p>
     <p class="muted">${last ? 'Laatst gesynchroniseerd: ' + new Date(last).toLocaleString('nl-NL', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'Nog niet gesynchroniseerd.'}</p>
     <p id="sync-msg" class="note" hidden></p>
-    <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button></div>` : `
+    <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button><button class="btn-quiet" type="button" id="sync-wipe">Cloudgegevens wissen</button></div>
+    <p class="muted" style="font-size:.92rem">Na uitloggen blijven je gegevens op dit apparaat staan. Gebruikt iemand anders dit apparaat, wis ze dan via Voortgang.</p>` : `
     <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig.</p>${standalone() ? '<p class="muted">Je gebruikt de app vanaf het beginscherm: tik in de mail <b>niet</b> op de link, maar houd hem ingedrukt, kies <b>Kopieer link</b> en plak hem hieronder.</p>' : ''}
     <div class="field"><label for="sync-email">E-mailadres</label><input type="email" id="sync-email" autocomplete="email" inputmode="email" value="${esc(store.get('syncEmail', ''))}"></div>
     <div class="field" id="sync-code-f"${store.get('syncEmail', '') ? '' : ' hidden'}><label for="sync-code">Code of gekopieerde link uit de e-mail</label><input type="text" id="sync-code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Plak hier de link of typ de code"><button class="btn-quiet" type="button" id="sync-paste" style="margin-top:.4rem">Plakken</button></div>
@@ -2449,7 +2562,10 @@ function wireSyncCard(rerender) {
   const box = $('#sync'); if (!box) return;
   const msg = t => { const m = $('#sync-msg'); m.hidden = !t; m.textContent = t || ''; };
   if ($('#sync-now')) $('#sync-now').onclick = async () => { msg('Bezig…'); const ok = await syncNow(); if (ok) rerender(); else msg('Synchroniseren lukte niet: ' + store.get('syncError', 'onbekende fout') + '. Controleer je internetverbinding.'); };
-  if ($('#sync-out')) $('#sync-out').onclick = () => { syncLogout(); rerender(); };
+  if ($('#sync-out')) $('#sync-out').onclick = async () => { await syncLogout(); rerender(); };
+  if ($('#sync-wipe')) $('#sync-wipe').onclick = () => confirmTwice($('#sync-wipe'), $('#sync-msg'), 'Dit wist je profiel, gezondheidsantwoorden en trainingen uit de cloud en logt je uit. Op dit apparaat blijven ze staan. Log eerst uit op je andere apparaten, anders zetten die ze terug. Je e-mailadres blijft als account bestaan.', async () => {
+    try { await syncWipeCloud(); rerender(); } catch (e) { msg('Wissen lukte niet: ' + e.message); }
+  });
   if ($('#sync-send')) $('#sync-send').onclick = async () => {
     const email = $('#sync-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Vul een geldig e-mailadres in.');
     store.set('syncEmail', email); msg('Code versturen…');
@@ -2460,32 +2576,104 @@ function wireSyncCard(rerender) {
   if ($('#sync-go')) $('#sync-go').onclick = async () => {
     const code = syncParseInput($('#sync-code').value); if (!code) return msg('Plak de link uit de e-mail of vul de code in.');
     msg('Inloggen…');
-    try { await syncVerify(store.get('syncEmail', ''), code); profile = store.get('profile', null); history = store.get('history', []); rerender(); }
-    catch (e) { msg('Inloggen lukte niet: ' + e.message + '. Een link of code werkt maar één keer (en niet meer als je er al op tikte); vraag zo nodig een nieuwe aan.'); }
+    try { await syncVerify(store.get('syncEmail', ''), code); rerender(); }
+    catch (e) { msg('Inloggen lukte niet: ' + e.message + '. Let op: een link of code werkt maar één keer (en niet meer als je er al op tikte); vraag zo nodig een nieuwe aan.'); }
   };
 }
 const histSig = h => [h.date, h.t || '', h.minutes, h.focus].join('|');
+/* Gegevens uit een back-up of uit de cloud eerst controleren: alleen bekende velden met het juiste type.
+   Zo kan een gemanipuleerd bestand geen code in de pagina zetten. Nieuw veld in het profiel? Voeg het hier toe. */
+const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const cNum = (v, lo, hi, d) => { const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+const cStr = (v, n = 200) => typeof v === 'string' ? v.slice(0, n) : '';
+const cDate = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : null;
+const cList = (a, f) => (Array.isArray(a) ? a : []).filter(isObj).map(f).filter(Boolean);
+const cCats = (o, f) => { const r = {}; if (isObj(o)) Object.keys(CATNAME).forEach(k => { const v = f(o[k]); if (v != null) r[k] = v; }); return r; };
+function cleanEntry(h) {
+  const date = cDate(h.date); if (!date) return null;
+  const r = {date, focus: cStr(h.focus), minutes: cNum(h.minutes, 0, 1440, 0), rpe: cNum(h.rpe, 0, 10, 0),
+    work: Object.assign({kracht: 0, conditie: 0, balans: 0, souplesse: 0}, cCats(h.work, v => cNum(v, 0, 86400, 0))),
+    complete: h.complete !== false, ex: (Array.isArray(h.ex) ? h.ex : []).filter(x => typeof x === 'string' && /^\w{1,30}$/.test(x))};
+  if (typeof h.t === 'string' && /^[\d\-T:.Z+]{1,35}$/.test(h.t)) r.t = h.t;
+  const kcal = cNum(h.kcal, 0, 20000, 0); if (kcal) r.kcal = kcal;
+  if (h.tooHard) r.tooHard = true;
+  if (h.alert) r.alert = cStr(h.alert);
+  return r;
+}
+function cleanProfile(p) {
+  if (!isObj(p)) return null;
+  const txt = v => typeof v === 'number' ? String(v) : cStr(v, 60), an = isObj(p.answers) ? p.answers : null;
+  const r = {name: cStr(p.name, 60), presenter: p.presenter === 'man' ? 'man' : 'vrouw', age: txt(p.age), length: txt(p.length), weight: txt(p.weight),
+    levels: Object.assign({kracht: 1, conditie: 1, balans: 1, souplesse: 1}, cCats(p.levels, v => Math.round(cNum(v, 1, 5, 1)))),
+    bonus: Object.assign({kracht: 0, conditie: 0, balans: 0, souplesse: 0}, cCats(p.bonus, v => cNum(v, 0, 10, 0))),
+    rpeLog: cCats(p.rpeLog, v => Array.isArray(v) ? v.map(x => cNum(x, 0, 10, null)).filter(x => x != null).slice(-3) : null),
+    lastUp: cCats(p.lastUp, cDate),
+    weights: cList(p.weights, w => { const date = cDate(w.date), kg = cNum(w.kg, 1, 500, null); return date && kg ? {date, kg} : null; }),
+    levelLog: cList(p.levelLog, l => cDate(l.date) && Object.hasOwn(CATNAME, l.k) ? {date: l.date, k: l.k, from: cNum(l.from, 1, 5, 1), to: cNum(l.to, 1, 5, 1), why: cStr(l.why)} : null)};
+  if (an) {
+    r.answers = {};
+    ['act', 'run', 'push', 'squat', 'leg', 'flex', 'goal'].forEach(k => { const v = cNum(an[k], 1, 5, null); if (v != null) r.answers[k] = v; });
+    if (Array.isArray(an.goals)) r.answers.goals = an.goals.filter(g => GOALS.some(x => x[0] === g));
+  }
+  if (p.example) r.example = true;
+  if (cNum(p.updated, 0, 1e14, 0)) r.updated = cNum(p.updated, 0, 1e14, 0);
+  if (isObj(p.health) && cDate(p.health.date) && isObj(p.health.a)) {
+    const a = {}; HEALTHQ.forEach(([k]) => { a[k] = !!p.health.a[k]; });
+    r.health = {a, date: p.health.date, t: cNum(p.health.t, 0, 1e14, 0), cleared: p.health.cleared === true};
+  }
+  if (isObj(p.alert) && cDate(p.alert.date)) r.alert = {date: p.alert.date, t: cNum(p.alert.t, 0, 1e14, 0), when: cStr(p.alert.when), ...(p.alert.ok === true ? {ok: true} : {})};
+  if (isObj(p.offer) && Object.hasOwn(CATNAME, p.offer.k)) r.offer = {k: p.offer.k, to: cNum(p.offer.to, 1, 5, 1), date: cDate(p.offer.date)};
+  return r;
+}
+function cleanData(d) {
+  d = isObj(d) ? d : {};
+  const usage = {};
+  if (isObj(d.usage)) Object.keys(d.usage).forEach(k => { const v = cNum(d.usage[k], 0, 1e14, 0); if (v && Object.hasOwn(EXBY, k)) usage[k] = v; });
+  return {history: cList(d.history, cleanEntry), profile: cleanProfile(d.profile), usage,
+    deleted: (Array.isArray(d.deleted) ? d.deleted : []).filter(x => typeof x === 'string').map(x => x.slice(0, 400)),
+    weekgoal: cNum(d.weekgoal, 10, 2000, null), remind: typeof d.remind === 'string' && /^\d\d:\d\d$/.test(d.remind) ? d.remind : null,
+    stem: d.stem === 'man' || d.stem === 'vrouw' ? d.stem : null};
+}
+// Gezondheidscheck en klachtmelding: altijd de nieuwste, los van welk profiel wint. Zo verdwijnt een melding niet.
+const newest = (a, b) => { if (!a || !b) return a || b; const x = [a.date, String(a.t || 0).padStart(15, '0')].join(), y = [b.date, String(b.t || 0).padStart(15, '0')].join(); return x === y ? null : x > y ? a : b; };
+function mergeSafety(mine, theirs) {
+  const same = {...(mine.alert || {}), ...((mine.alert && mine.alert.ok) || (theirs.alert && theirs.alert.ok) ? {ok: true} : {})};
+  const al = mine.alert || theirs.alert ? newest(mine.alert, theirs.alert) || same : null;
+  const he = newest(mine.health, theirs.health) || profile.health;
+  const known = profile.alert;
+  if (al) {
+    // De melding kwam van de andere kant: neem ook de verlaagde niveaus over.
+    if (!known || known.date !== al.date || (known.t || 0) !== (al.t || 0)) ['kracht', 'conditie'].forEach(k => { profile.levels[k] = Math.min(mine.levels[k], theirs.levels[k]); profile.bonus[k] = 0; });
+    profile.alert = al;
+  }
+  if (he) profile.health = he;
+}
 // Voegt gegevens van een back-up of van een ander apparaat samen met wat hier staat. Niets gaat verloren:
 // trainingen worden samengevoegd (behalve verwijderde), van het profiel wint de nieuwste versie.
-function mergeData(d, opt = {}) {
-  const del = new Set((store.get('deleted', [])).concat(d.deleted || []));
+function mergeData(raw, opt = {}) {
+  const d = cleanData(raw);
+  const del = new Set((store.get('deleted', [])).concat(d.deleted));
   const have = new Set(history.map(histSig));
-  const add = (d.history || []).filter(h => h && h.date && !have.has(histSig(h)) && !del.has(histSig(h)));
+  const add = d.history.filter(h => !have.has(histSig(h)) && !del.has(histSig(h)));
   history = history.concat(add).filter(h => !del.has(histSig(h))).sort((a, b) => (a.date + (a.t || '')).localeCompare(b.date + (b.t || '')));
   store.set('history', history);
   store.set('deleted', [...del].slice(-500));
   Object.entries(d.usage || {}).forEach(([k, v]) => { if (!usage[k] || usage[k] < v) usage[k] = v; }); store.set('usage', usage);
   let profileTaken = false;
-  if (d.profile && (!profile || opt.cloudFirst || (d.profile.updated || 0) > (profile.updated || 0))) {
+  const own = profile && JSON.parse(JSON.stringify(profile)); // kopie van vóór het samenvoegen
+  // Een ingevuld profiel gaat altijd voor een voorbeeldprofiel met alleen de gezondheidscheck.
+  const theirsWins = !profile || (profile.example && !(d.profile && d.profile.example)) || (!(d.profile && d.profile.example && !profile.example) && (opt.cloudFirst || ((d.profile && d.profile.updated) || 0) > (profile.updated || 0)));
+  if (d.profile && theirsWins) {
     const mine = profile; profile = d.profile; profileTaken = true;
     if (mine) { profile.weights = mine.weights; profile.levelLog = mine.levelLog; }
   }
   if (d.profile && profile) {
     const ws = {}; (profile.weights || []).concat(d.profile.weights || []).forEach(w => ws[w.date] = w); profile.weights = Object.values(ws).sort((a, b) => a.date.localeCompare(b.date));
+    if (own) mergeSafety(own, d.profile);
     const ls = {}; (profile.levelLog || []).concat(d.profile.levelLog || []).forEach(l => ls[l.date + l.k + l.from + l.to] = l); profile.levelLog = Object.values(ls).sort((a, b) => a.date.localeCompare(b.date));
   }
-  if (profile) { const was = syncing; syncing = true; localStorage.setItem('fit60.profile', JSON.stringify(profile)); syncing = was; }
-  ['weekgoal', 'health', 'remind', 'stem'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
+  if (profile) { const was = syncing; syncing = true; store.set('profile', profile); syncing = was; }
+  ['weekgoal', 'remind', 'stem'].forEach(k => { if (d[k] != null && store.get(k, null) == null) store.set(k, d[k]); });
   return {added: add.length, profileTaken};
 }
 function importData(file) {

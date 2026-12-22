@@ -1,0 +1,7 @@
+{
+  "name": "fit-thuis-tests",
+  "private": true,
+  "description": "Tests voor Fit Thuis; de app zelf heeft geen build of pakketten nodig.",
+  "scripts": { "test": "node --test tests/app.test.cjs" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

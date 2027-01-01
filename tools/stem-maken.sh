@@ -144,6 +144,7 @@ uitleg-draaien	Zit rechtop met je handen voor je borst. Draai je romp rustig om 
 uitleg-plank	Houd je lichaam in een rechte lijn, van je hoofd tot je hielen. Span je buik aan en blijf rustig ademen.
 uitleg-kever	Lig op je rug, armen omhoog, knieën gebogen boven je heupen. Strek tegengestelde arm en been.
 uitleg-vogelhond	Steun op je handen en knieën. Strek om en om één arm en het been aan de andere kant. Je rug blijft recht.
+uitleg-vogelhond-1	Steun op je handen en knieën. Strek om en om één been naar achter. Je rug blijft recht.
 uitleg-zijbuig	Sta rechtop. Laat je hand langs je been omlaag glijden, kom rustig terug en buig dan naar de andere kant.
 uitleg-beenheffen	Lig op je rug, handen naast je billen. Til je benen op en laat ze langzaam zakken, onderrug blijft op de grond.
 uitleg-zijplank	Lig op je zij en steun op je onderarm, elleboog onder je schouder. Til je heup op tot je lichaam een rechte lijn is. Halverwege wissel je van kant.

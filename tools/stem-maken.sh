@@ -73,13 +73,13 @@ oef-step	Step-up op traptree.
 oef-brug	Het bruggetje.
 oef-muurzit	Zitten tegen de muur.	We gaan verder met de training. De volgende oefening is:
 oef-pushup	De push-up.
-oef-armheffen	Armen heffen met flessen.	We gaan verder met de training. De volgende oefening is:
+oef-armheffen	Armen heffen.	We gaan verder met de training. De volgende oefening is:
 oef-curl	De bicepscurl, met flessen.	We gaan verder met de training. De volgende oefening is:
 oef-roei	Roeien met flessen.	We gaan verder met de training. De volgende oefening is:
 oef-druk	Boven het hoofd drukken.	We gaan verder met de training. De volgende oefening is:
 oef-dip	Trieseps dip, op een stoel.	We gaan verder met de training. De volgende oefening is:
 oef-schouderblad	Schouderbladen knijpen.	We gaan verder met de training. De volgende oefening is:
-oef-knieheffen	Knieën heffen.	We gaan verder met de training. De volgende oefening is:
+oef-knieheffen	Knieën optillen.	We gaan verder met de training. De volgende oefening is:
 oef-draaien	Romp draaien.	We gaan verder met de training. De volgende oefening is:
 oef-plank	De plank.
 oef-kever	Dode kever.	We gaan verder met de training. De volgende oefening is:
@@ -121,7 +121,7 @@ oef-billen	Billenrek.
 oef-rugdraai	Rug draaien zittend.
 oef-binnenbeenrek	Binnenkant van je benen rekken.	We gaan verder met de training. De volgende oefening is:
 oef-enkelpols	Enkels en polsen draaien.	We gaan verder met de training. De volgende oefening is:
-uitleg-stoel	Zit voor op een stevige stoel, voeten op heupbreedte. Sta op en ga gecontroleerd weer zitten.
+uitleg-stoel	Zit voorop een stevige stoel, voeten op heupbreedte. Sta op en ga gecontroleerd weer zitten.
 uitleg-squat	Voeten op heupbreedte. Duw je billen naar achter alsof je gaat zitten, knieën in de richting van je tenen.
 uitleg-kuit	Ga op je tenen staan en zak langzaam terug. Houd je romp recht.
 uitleg-zijbeen	Til één gestrekt been opzij en zet het rustig terug. Je romp blijft recht. Halverwege wissel je van been.
@@ -140,7 +140,7 @@ uitleg-druk	Start met de flessen bij je schouders en druk ze omhoog tot je armen
 uitleg-dip	Handen op de zitting naast je billen. Buig je ellebogen en duw je weer omhoog.
 uitleg-schouderblad	Trek je schouderbladen naar elkaar toe, houd drie tellen vast en ontspan.
 uitleg-knieheffen	Zit rechtop zonder tegen de leuning te hangen. Til je knie richting je borst en zet je voet rustig terug.
-uitleg-draaien	Zit rechtop met je handen voor je borst. Draai je romp rustig om en om naar links en naar rechts.
+uitleg-draaien	Zit rechtop met je handen voor je borst. Draai je romp rustig naar links en naar rechts.
 uitleg-plank	Houd je lichaam in een rechte lijn, van je hoofd tot je hielen. Span je buik aan en blijf rustig ademen.
 uitleg-kever	Lig op je rug, armen omhoog, knieën gebogen boven je heupen. Strek tegengestelde arm en been.
 uitleg-vogelhond	Steun op je handen en knieën. Strek om en om één arm en het been aan de andere kant. Je rug blijft recht.
@@ -156,28 +156,28 @@ uitleg-hielen	Breng om en om je hiel naar je bil.
 uitleg-boksen	Stoot om en om je armen naar voren en trek ze meteen weer terug.
 uitleg-jack	Spreid je benen en breng tegelijk je armen omhoog. Terug naar het midden en herhaal.
 uitleg-knieelleboog	Breng je knie omhoog naar de elleboog van de andere kant. Wissel steeds van kant.
-uitleg-schaats	Stap of spring zijwaarts over, licht voorovergebogen, alsof je schaatst.
-uitleg-wandelen	Stap stevig drie passen naar voren en drie passen terug, met actieve armzwaai. Een meter ruimte is genoeg.
+uitleg-schaats	Stap of spring zijwaarts, licht voorovergebogen, alsof je schaatst.
+uitleg-wandelen	Stap stevig drie passen naar voren en drie passen terug, met actieve armzwaai.
 uitleg-trap	Loop de trap op en af, met de leuning binnen bereik.
 uitleg-mountain	Handen onder je schouders, lichaam in één lijn. Trek afwisselend je knieën naar je borst.
 uitleg-burpee	Zak door je knieën, handen op de grond, stap of spring naar een plank en kom weer omhoog.
 uitleg-eenbeen	Til één voet net van de grond. Kijk naar een vast punt. Halverwege wissel je van been.
 uitleg-koord	Loop in een rechte lijn en zet je hiel steeds direct voor je tenen.
 uitleg-tandem	Zet je voeten precies achter elkaar en sta stil. Halverwege wissel je de voorste voet.
-uitleg-verplaatsen	Verplaats je gewicht rustig van voet naar voet, en daarna van voor naar achter.
+uitleg-verplaatsen	Verplaats je gewicht rustig van je ene naar je andere voet. Zet daarna één voet naar voren en verplaats je gewicht naar je voorste voet en weer terug.
 uitleg-klok	Sta op één been en tik met je andere voet rondom op de grond, als de cijfers van een klok. Halverwege wissel je van been.
 uitleg-opstalopen	Sta op uit de stoel, loop drie meter, draai om en ga weer zitten.
-uitleg-schouderrol	Draai je schouders in grote cirkels naar achter.
-uitleg-nek	Draai je hoofd langzaam om en om naar links en naar rechts. Forceer niets.
+uitleg-schouderrol	Draai je schouders in cirkels naar achter.
+uitleg-nek	Draai je hoofd langzaam naar links en naar rechts. Forceer niets.
 uitleg-armcirkel	Strek je armen opzij en maak cirkels. Halverwege draai je om.
 uitleg-heup	Handen op je heupen. Draai rustige cirkels met je bekken.
 uitleg-hamstring	Zit voor op de stoel, één been gestrekt met de hiel op de grond. Buig voorover met een rechte rug. Halverwege wissel je van been.
 uitleg-kuitrek	Zet je handen tegen de muur en één been naar achter, met de hiel op de grond. Leun naar voren. Halverwege wissel je van been.
-uitleg-bovenbeen	Breng één hiel naar je bil en houd je enkel vast. Houd je knieën naast elkaar. Halverwege wissel je van been.
+uitleg-bovenbeen	Breng één hiel naar je bil, houd je enkel vast en blijf zo staan. Houd je knieën naast elkaar. Halverwege wissel je van been.
 uitleg-borst	Vouw je handen achter je rug en duw je borst naar voren.
 uitleg-katkoe	Maak je rug afwisselend bol en hol, rustig op je ademhaling.
 uitleg-heupbuiger	Zet een grote stap, achterste hiel los van de grond. Span je billen aan en schuif je heup naar voren tot je rek voelt aan de voorkant van je achterste heup.
-uitleg-billen	Zit rechtop op een stoel en leg één enkel op je andere knie. Buig met een rechte rug voorover tot je rek voelt in je bil. Halverwege wissel je van been.
+uitleg-billen	Zit rechtop op een stoel en leg je enkel op de knie van je andere been. Halverwege wissel je van kant.
 uitleg-rugdraai	Zit rechtop, armen gekruist voor je borst. Draai je bovenlichaam rustig naar één kant, houd even vast en draai dan naar de andere kant. Je bekken blijft recht.
 uitleg-binnenbeenrek	Sta wijdbeens, tenen iets naar buiten. Buig één knie en schuif je gewicht naar die kant tot je rek voelt aan de binnenkant van je andere been. Ga daarna rustig naar de andere kant.
 uitleg-enkelpols	Zit rechtop. Til één voet iets op en draai rondjes met je enkel, en draai tegelijk rondjes met je polsen. Halverwege neem je de andere voet.

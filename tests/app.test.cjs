@@ -357,3 +357,46 @@ test('eigen hartslaggrens: instelbaar, bevestigen boven het advies, blijft bewaa
   await p.evaluate(() => { delete profile.alert; renderHome(); }); await p.click('#hr-adv');
   assert.equal(await p.evaluate(() => hrLimit().bpm), 135); assert.deepEqual(p.errors, []);
 });
+
+test('oefeningen: tekst, wisselen, beeld en stemlijst horen bij elkaar', async t => {
+  const { p } = await open(t, { profile: prof() });
+  const r = await p.evaluate(async () => {
+    const { EX3D } = await import('./3d/oefeningen3d.js'); const fout = [];
+    for (const e of EX) {
+      for (let L = 1; L <= 5; L++) {
+        const id = anim3D(e, L); if (!EX3D[id] && id !== 'squat') fout.push('geen beweging ' + id);
+        if (isSide(e, L) && / om en om/.test(sideText(e, L))) fout.push('dubbel ' + e.id);
+      }
+      if (OFF.has(e.id)) continue;
+      if (/[Hh]alverwege (wissel|neem)/.test(e.h) !== (e.side === true || (Array.isArray(e.side) && e.side.includes(2)))) fout.push('uitleg en wisselen verschillen: ' + e.id);
+      if (e.l.some(x => /halverwege wissel/i.test(x))) fout.push('dubbele wisseltekst: ' + e.id);
+    }
+    for (const id in LEVEL3D) if (!EXBY[id]) fout.push('onbekend ' + id);
+    return { fout, ex: EX.map(e => ({ id: e.id, n: e.n, h: e.h, h1: e.h1 })), aanm: AANM.map(x => x[1]) };
+  });
+  assert.deepEqual(r.fout, []); assert.ok(!r.aanm.some(x => /halverwege/i.test(x)));
+  const W = { 2: 'twee', 3: 'drie', 4: 'vier', 5: 'vijf', 6: 'zes' }, woord = s => s.replace(/\d+/g, d => W[d]);
+  const lijst = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'tools/stem-teksten.csv'), 'utf8').split(/\r?\n/).map(x => x.split(';')).filter(x => x[1]).map(x => [x[1].replace('.mp3', ''), x[2]]));
+  const stem = JSON.parse(fs.readFileSync(path.join(ROOT, 'stem/stem.json'), 'utf8'));
+  for (const e of r.ex) {
+    assert.equal(lijst['oef-' + e.id], e.n + '.'); assert.equal(lijst['uitleg-' + e.id], woord(e.h));
+    if (e.h1) assert.equal(lijst['uitleg-' + e.id + '-1'], woord(e.h1));
+  }
+  for (const k of ['man', 'vrouw']) for (const f of stem[k]) assert.ok(fs.existsSync(path.join(ROOT, 'stem', k, f + '.mp3')), k + '/' + f);
+  assert.deepEqual(p.errors, []);
+});
+
+test('halverwege klinkt "Wissel van kant" en spiegelt de figuur, alleen bij oefeningen met een kant', async t => {
+  const { p } = await open(t, { profile: prof({ levels: { kracht: 3, conditie: 3, balans: 3, souplesse: 3 } }), history: hist(8) });
+  await begin(p);
+  const r = await p.evaluate(() => {
+    const out = {}, echt = say, gezegd = []; say = x => gezegd.push(...x.map(y => y[0]));
+    for (const [id, L] of [['zijbeen', 1], ['achterbeen', 2], ['step', 1], ['kuit', 2], ['kuit', 3], ['brug', 1], ['brug', 4], ['muurzit', 3], ['binnenbeen', 1], ['binnenbeen', 2], ['uitval', 1], ['vogelhond', 2]]) {
+      const i = player.phases.findIndex(x => x.type === 'work'), step = { ex: EXBY[id], L, dur: 60, part: 'Kern' };
+      player.phases[i] = { type: 'work', step, dur: 60, idx: 0 }; player.i = i; player.paused = false; player.said = {}; gezegd.length = 0;
+      player.end = Date.now() + 40000; const voor = wantMirror(); tick(); player.end = Date.now() + 29900; tick();
+      out[id + L] = [voor, gezegd.includes('vast-wissel') && wantMirror()];
+    }
+    say = echt; return out; });
+  for (const [k, [voor, na]] of Object.entries(r)) { assert.equal(voor, false, k); assert.equal(na, ['zijbeen1', 'achterbeen2', 'step1', 'kuit3', 'brug4', 'binnenbeen2'].includes(k), k); }
+});

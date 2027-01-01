@@ -7,7 +7,7 @@ telt af met gesproken aanwijzingen en laat bij elke oefening een getekende anima
 
 - Vijf niveaus per onderdeel (1 = starter, 5 = atletisch), die zich aanpassen aan hoe zwaar je de training vindt.
 - Werkt in elke moderne browser op pc, laptop, tablet en smartphone.
-- Gegevens (profiel, gezondheidsantwoorden, trainingen) staan lokaal in de browser. Alleen wie inlogt om te synchroniseren, bewaart ze ook in de cloud (Supabase, tabel in `tools/supabase.sql`). Via Voortgang maak je een back-up die je op een ander apparaat kunt inlezen (samenvoegen).
+- Gegevens (profiel, gezondheidsantwoorden, trainingen) staan lokaal in de browser. Alleen wie inlogt om te synchroniseren, bewaart ze ook in de cloud (Supabase, tabel in `tools/supabase.sql`). Inloggen kan alleen op uitnodiging: Supabase > Authentication > Users > Invite user. Via Voortgang maak je een back-up die je op een ander apparaat kunt inlezen (samenvoegen).
 - Voortgang: grafieken, trainingskalender, niveaugeschiedenis, gewicht, mijlpalen, CSV-export.
 - Een dagelijkse herinnering als agenda-afspraak.
 - Installeerbaar op het beginscherm en offline bruikbaar (`manifest.webmanifest`, `sw.js`). Pas bij grote wijzigingen in `3d/` of `muziek/` het cachenummer in `sw.js` aan.

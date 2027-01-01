@@ -34,7 +34,7 @@ const hist = n => Array.from({ length: n }, (_, i) => ({ date: `2026-12-${10 + i
 const session = id => ({ access_token: 'T-' + id, refresh_token: 'R', expires_at: 4e9, email: id + '@voorbeeld.nl', id });
 
 // Opent de app met deze gegevens in de browser. cloud = inhoud van de nagebootste database; linkUser = account achter een inloglink.
-async function open(t, data = {}, { cloud = null, linkUser = null, refreshFails = false, hash = '', date = TODAY } = {}) {
+async function open(t, data = {}, { cloud = null, linkUser = null, refreshFails = false, invited = true, hash = '', date = TODAY } = {}) {
   const c = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'Europe/Amsterdam', locale: 'nl-NL' });
   t.after(() => c.close());
   const net = { uploads: [], calls: [], cloud };
@@ -45,6 +45,7 @@ async function open(t, data = {}, { cloud = null, linkUser = null, refreshFails 
     net.calls.push(u.slice(SUPA.length));
     const json = (status, j) => r.fulfill({ status, headers: CORS, contentType: 'application/json', body: j === undefined ? '' : JSON.stringify(j) });
     if (u.includes('/token')) return refreshFails ? json(400, { msg: 'Invalid Refresh Token' }) : json(200, {});
+    if (u.includes('/otp')) { net.otp = JSON.parse(q.postData()); return invited ? json(200, {}) : json(422, { code: 422, error_code: 'otp_disabled', msg: 'Signups not allowed for otp' }); }
     if (u.includes('/user')) return json(200, { id: linkUser, email: linkUser + '@voorbeeld.nl' });
     if (u.includes('/verify')) return json(200, { access_token: 'T', refresh_token: 'R', expires_in: 3600, user: { id: linkUser, email: linkUser + '@voorbeeld.nl' } });
     if (u.includes('fit_data')) {
@@ -227,4 +228,24 @@ test('meldingen bij verlopen login en volle opslag', async t => {
   await p.waitForSelector('#sync-login');
   await p.evaluate(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'fit60.history') throw new Error('quota'); o.call(this, k, v); }; store.set('history', []); store.set('voice', true); });
   assert.ok(await p.isVisible('#storage-warn'));
+});
+
+test('inloggen kan alleen op uitnodiging', async t => {
+  const { p, net } = await open(t, { profile: prof() }, { invited: false });
+  await p.click('#nav-profile'); await p.fill('#sync-email', 'vreemd@voorbeeld.nl'); await p.click('#sync-send');
+  await wait(p, () => /nog niet uitgenodigd/.test(document.querySelector('#sync-msg').textContent));
+  assert.equal(net.otp.create_user, false);
+});
+
+test('3D werkt met eigen bestanden en de beveiligingsregel blokkeert vreemde adressen', async t => {
+  const { p } = await open(t, { profile: prof() });
+  const blocked = await p.evaluate(async () => {
+    const seen = []; document.addEventListener('securitypolicyviolation', e => seen.push(e.blockedURI));
+    await import('./3d/viewer3d.js');
+    const own = seen.length;
+    await fetch('https://vreemd.example/x').catch(() => {});
+    await new Promise(r => { const s = document.createElement('script'); s.src = 'https://vreemd.example/x.js'; s.onerror = r; document.head.append(s); });
+    return { own, seen };
+  });
+  assert.equal(blocked.own, 0); assert.equal(blocked.seen.length, 2);
 });

@@ -2,6 +2,8 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
+<!-- Alleen eigen code, Google-lettertypen en de eigen database zijn toegestaan. Nieuwe externe bron? Voeg hem hier toe. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: data: https://sngawnnuullakhijmcte.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A70">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Fit Thuis">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Fit Thuis</title>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<script type="importmap">{ "imports": { "three": "./3d/vendor/three/three.module.min.js", "three/addons/": "./3d/vendor/three/addons/" } }</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2359,7 +2361,7 @@ function renderProgress(keep) {
         <summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Privacy: wat wordt waar bewaard?</summary>
         <p>In deze browser staan je profiel, gezondheidsantwoorden, gewicht en trainingen. Een back-upbestand bevat dezelfde gegevens; bewaar het dus op een veilige plek.</p>
         <p>Alleen als je inlogt om te synchroniseren, gaan deze gegevens en je e-mailadres naar de database van Fit Thuis bij Supabase. Andere gebruikers kunnen er niet bij; de beheerder van de app technisch gezien wel.</p>
-        <p>De app haalt lettertypen op bij Google en 3D-software bij jsDelivr. Die zien daarbij je IP-adres, maar niet je gegevens.</p>
+        <p>De app haalt lettertypen op bij Google. Google ziet daarbij je IP-adres, maar niet je gegevens.</p>
       </details>
       <div class="row"><button class="btn-quiet" type="button" id="wipe">Alles op dit apparaat wissen</button></div>
       <p id="wipe-msg" class="note" hidden></p>
@@ -2440,7 +2442,9 @@ async function syncToken() {
   } catch (e) { if (/invalid|not found|revoked/i.test(e.message)) { store.set('session', null); store.set('syncLost', ses.email || true); if (view.querySelector('#start')) renderHome(); } return null; }
 }
 function syncSaveSession(j) { store.set('session', { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || (syncSession() || {}).email, id: (j.user && j.user.id) || (syncSession() || {}).id }); }
-async function syncSendCode(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false); store.set('syncAsk', { email, t: Date.now() }); }
+async function syncSendCode(email) { await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: false }) }, false); store.set('syncAsk', { email, t: Date.now() }); }
+// Alleen uitgenodigde adressen kunnen inloggen; Supabase weigert de rest.
+const syncSendError = e => /signups? not allowed/i.test(e.message) ? 'Dit e-mailadres is nog niet uitgenodigd. Vraag de beheerder van Fit Thuis om een uitnodiging.' : /rate limit|security purposes/i.test(e.message) ? 'Er zijn net al e-mails verstuurd. Wacht even en probeer het later opnieuw.' : 'Versturen lukte niet: ' + e.message;
 const sameMail = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 // Pas na deze controle wordt er ingelogd en gesynchroniseerd: gegevens van account A gaan nooit naar account B.
 async function syncAccept(j) {
@@ -2552,7 +2556,7 @@ function syncCard() {
     <p id="sync-msg" class="note" hidden></p>
     <div class="row"><button class="btn-secondary" type="button" id="sync-now">Nu synchroniseren</button><button class="btn-quiet" type="button" id="sync-out">Uitloggen</button><button class="btn-quiet" type="button" id="sync-wipe">Cloudgegevens wissen</button></div>
     <p class="muted" style="font-size:.92rem">Na uitloggen blijven je gegevens op dit apparaat staan. Gebruikt iemand anders dit apparaat, wis ze dan via Voortgang.</p>` : `
-    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig.</p>${standalone() ? '<p class="muted">Je gebruikt de app vanaf het beginscherm: tik in de mail <b>niet</b> op de link, maar houd hem ingedrukt, kies <b>Kopieer link</b> en plak hem hieronder.</p>' : ''}
+    <p class="muted">Log op elk apparaat in met hetzelfde e-mailadres. Je krijgt een e-mail met een inloglink (of code); een wachtwoord is niet nodig. Inloggen kan alleen op uitnodiging.</p>${standalone() ? '<p class="muted">Je gebruikt de app vanaf het beginscherm: tik in de mail <b>niet</b> op de link, maar houd hem ingedrukt, kies <b>Kopieer link</b> en plak hem hieronder.</p>' : ''}
     <div class="field"><label for="sync-email">E-mailadres</label><input type="email" id="sync-email" autocomplete="email" inputmode="email" value="${esc(store.get('syncEmail', ''))}"></div>
     <div class="field" id="sync-code-f"${store.get('syncEmail', '') ? '' : ' hidden'}><label for="sync-code">Code of gekopieerde link uit de e-mail</label><input type="text" id="sync-code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Plak hier de link of typ de code"><button class="btn-quiet" type="button" id="sync-paste" style="margin-top:.4rem">Plakken</button></div>
     <p id="sync-msg" class="note" hidden></p>
@@ -2570,7 +2574,7 @@ function wireSyncCard(rerender) {
     const email = $('#sync-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Vul een geldig e-mailadres in.');
     store.set('syncEmail', email); msg('Code versturen…');
     try { await syncSendCode(email); msg(standalone() ? 'Er is een e-mail naar ' + email + ' gestuurd. Tik niet op de link (die opent Safari), maar houd hem ingedrukt, kies Kopieer link en plak hem hieronder. Een code uit de mail mag ook.' : 'Er is een e-mail naar ' + email + ' gestuurd. Klik op de link in de mail, of plak de link of code hieronder.'); $('#sync-code-f').hidden = false; $('#sync-go').hidden = false; $('#sync-send').textContent = 'Stuur opnieuw'; $('#sync-send').className = 'btn-secondary'; $('#sync-code').focus(); }
-    catch (e) { msg('Versturen lukte niet: ' + e.message); }
+    catch (e) { msg(syncSendError(e)); }
   };
   if ($('#sync-paste')) $('#sync-paste').onclick = async () => { try { $('#sync-code').value = await navigator.clipboard.readText(); if (syncParseInput($('#sync-code').value)) $('#sync-go').click(); } catch (e) { msg('Plakken lukte niet; houd het veld ingedrukt en kies Plak.'); } };
   if ($('#sync-go')) $('#sync-go').onclick = async () => {

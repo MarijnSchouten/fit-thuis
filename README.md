@@ -5,6 +5,7 @@ kracht, conditie, balans en souplesse.
 De app stelt elke dag een gevarieerde training samen op basis van je profiel en doelen,
 telt af met gesproken aanwijzingen en laat bij elke oefening een getekende animatie zien.
 
+- De opbouw (3 dagen kracht, 3 dagen balans en matige conditie) volgt de internationale beweegadviezen voor ouderen (ICFSR, Izquierdo e.a. 2021); zie het blok 'Trainingsprogramma' in `index.html`.
 - Vijf niveaus per onderdeel (1 = starter, 5 = atletisch), die zich aanpassen aan hoe zwaar je de training vindt.
 - Werkt in elke moderne browser op pc, laptop, tablet en smartphone.
 - Gegevens (profiel, gezondheidsantwoorden, trainingen) staan lokaal in de browser. Alleen wie inlogt om te synchroniseren, bewaart ze ook in de cloud (Supabase, tabel in `tools/supabase.sql`). Inloggen kan alleen op uitnodiging: Supabase > Authentication > Users > Invite user. Via Voortgang maak je een back-up die je op een ander apparaat kunt inlezen (samenvoegen).

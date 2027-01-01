@@ -10,6 +10,7 @@ telt af met gesproken aanwijzingen en laat bij elke oefening een getekende anima
 - Werkt in elke moderne browser op pc, laptop, tablet en smartphone.
 - Gegevens (profiel, gezondheidsantwoorden, trainingen) staan lokaal in de browser. Alleen wie inlogt om te synchroniseren, bewaart ze ook in de cloud (Supabase, tabel in `tools/supabase.sql`). Inloggen kan alleen op uitnodiging: Supabase > Authentication > Users > Invite user. Via Voortgang maak je een back-up die je op een ander apparaat kunt inlezen (samenvoegen).
 - Voortgang: grafieken, trainingskalender, niveaugeschiedenis, gewicht, mijlpalen, CSV-export.
+- Live hartslag tijdens de training via Web Bluetooth (Chrome of Edge), met een waarschuwing na 10 s en een pauze na 30 s boven de grens. Metingen worden niet bewaard.
 - Een dagelijkse herinnering als agenda-afspraak.
 - Installeerbaar op het beginscherm en offline bruikbaar (`manifest.webmanifest`, `sw.js`). Zet bij elke release een regel met versie, datum en tijd bovenaan `RELEASES` in `index.html` en geef het cachenummer in `sw.js` hetzelfde getal.
 - De animaties worden in de app zelf getekend (SVG); er zijn geen video's of externe diensten nodig.

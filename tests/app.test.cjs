@@ -289,3 +289,54 @@ test('Over deze app toont versie, releasedatum en tijd; de versie is gelijk aan 
   assert.ok(txt.includes('Versie ' + r[0].v)); assert.match(txt, /Uitgebracht op \d+ [a-z]+ \d{4}, \d\d:\d\d uur/);
   await p.click('#about-back'); await p.waitForSelector('#start'); assert.deepEqual(p.errors, []);
 });
+
+// Nagebootste hartslagmeter: window.pols(n) stuurt een meting, window.weg() verbreekt de verbinding.
+const fakeHR = p => p.evaluate(() => {
+  const c = new EventTarget(); c.startNotifications = async () => {};
+  const d = new EventTarget(); let down = false;
+  d.gatt = { connect: async () => { if (down) throw new Error('weg'); return { getPrimaryService: async () => ({ getCharacteristic: async () => c }) }; }, disconnect() { d.dispatchEvent(new Event('gattserverdisconnected')); } };
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => d } });
+  window.pols = (n, wide) => { const v = new DataView(new ArrayBuffer(3)); v.setUint8(0, wide ? 1 : 0); wide ? v.setUint16(1, n, true) : v.setUint8(1, n); c.value = v; c.dispatchEvent(new Event('characteristicvaluechanged')); };
+  window.weg = x => { down = x; if (x) d.dispatchEvent(new Event('gattserverdisconnected')); };
+  renderHome();
+});
+const beat = async (p, n, secs) => { for (let i = 0; i < secs; i++) { await p.evaluate(x => pols(x), n); await p.clock.runFor(1000); } };
+const toWork = p => p.evaluate(() => { while (player.phases[player.i].type !== 'work') enterPhase(player.i + 1); });
+
+test('live hartslag: waarschuwt na 10 s en pauzeert na 30 s boven de grens; verder kan pas eronder', async t => {
+  const { p, get } = await open(t, { profile: prof(), history: hist(8) }); // 50 jaar: grens 135
+  await fakeHR(p); await p.click('#hr-btn'); await p.waitForFunction(() => HR.state === 'aan');
+  await p.evaluate(() => pols(300, true)); assert.equal(await p.evaluate(() => HR.bpm), 300);
+  await p.evaluate(() => { pols(90); window.gezegd = []; const o = say; say = (x, i) => { gezegd.push(typeof x === 'string' ? x : ''); o(x, i); }; startPlayer(buildWorkout(new Date())); });
+  await toWork(p); await beat(p, 134, 3);
+  assert.match(await p.innerText('#hr-badge'), /134/); assert.equal(await p.evaluate(() => hrHigh()), false);
+  await toWork(p); await p.evaluate(() => { player.end += 600000; });
+  await beat(p, 140, 8); assert.equal(await p.evaluate(() => gezegd.some(x => /te hoog/.test(x))), false);
+  await beat(p, 140, 5); assert.ok(await p.evaluate(() => gezegd.some(x => /Doe rustiger aan/.test(x)))); assert.equal(await p.evaluate(() => player.paused), false);
+  await beat(p, 140, 20); assert.equal(await p.evaluate(() => player.paused), true);
+  assert.equal(await p.isDisabled('#hr-go'), true);
+  await beat(p, 120, 2); await p.click('#hr-go');
+  assert.equal(await p.evaluate(() => player.paused), false); assert.equal(await p.locator('#hr-card').count(), 0);
+  // meting klopt niet: geen nieuwe pauze meer in deze training
+  await beat(p, 150, 32); await p.click('#hr-wrong'); await beat(p, 150, 35);
+  assert.equal(await p.evaluate(() => player.paused), false);
+  await p.evaluate(() => finishWorkout(false));
+  assert.match(await p.innerText('#view'), /Hartslag: gemiddeld \d+, hoogste 150/);
+  await p.click('input[name="sym"][value="0"]'); await p.click('[data-rpe="5"]'); await p.click('#save');
+  assert.equal((await get('history')).at(-1).hr, undefined); assert.deepEqual(p.errors, []);
+});
+
+test('live hartslag: stil signaal telt niet, verbinding komt terug, en zonder Bluetooth staat er uitleg', async t => {
+  const { p } = await open(t, { profile: prof(), history: hist(8) });
+  await p.evaluate(() => { Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined }); renderHome(); });
+  assert.match(await p.innerText('#hr-home'), /Google Chrome/); assert.equal(await p.locator('#hr-btn').count(), 0);
+  await fakeHR(p); await p.click('#hr-btn'); await p.waitForFunction(() => HR.state === 'aan');
+  await p.evaluate(() => { startPlayer(buildWorkout(new Date())); pols(180); }); await toWork(p); await p.evaluate(() => { player.end += 600000; });
+  await p.clock.runFor(45000); // één hoge meting en daarna stilte: geen pauze
+  assert.equal(await p.evaluate(() => player.paused), false); assert.match(await p.innerText('#hr-badge'), /--/);
+  await p.evaluate(() => weg(true)); await p.clock.runFor(7000); assert.equal(await p.evaluate(() => HR.state), 'kwijt');
+  await p.evaluate(() => weg(false)); await p.clock.runFor(7000); assert.equal(await p.evaluate(() => HR.state), 'aan');
+  await p.evaluate(() => { pols(100); }); assert.match(await p.innerText('#hr-badge'), /100/);
+  await p.evaluate(() => { stopPlayer(); renderHome(); }); await p.click('#hr-btn'); await p.clock.runFor(7000);
+  assert.equal(await p.evaluate(() => HR.state), 'uit'); assert.deepEqual(p.errors, []);
+});

@@ -278,3 +278,14 @@ test('veilige modus begrenst ook de duur van de conditietraining', async t => {
   const r = await p.evaluate(() => { const s = buildWorkout(new Date()).parts.filter(x => x.label.startsWith('Kern')).flatMap(x => x.steps); return [Math.max(...s.map(x => x.L)), s.reduce((a, x) => a + x.dur, 0) / 60]; });
   assert.ok(r[0] <= 2); assert.ok(r[1] <= 12);
 });
+
+test('Over deze app toont versie, releasedatum en tijd; de versie is gelijk aan het cachenummer', async t => {
+  const { p } = await open(t, { profile: prof(), history: hist(8) });
+  const r = await p.evaluate(() => RELEASES);
+  assert.equal(r[0].v, Number(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/fit-thuis-v(\d+)/)[1]));
+  r.forEach((x, i) => { assert.match(x.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/); if (i) assert.ok(r[i - 1].v > x.v && r[i - 1].at > x.at); });
+  await p.click('#go-about');
+  const txt = await p.innerText('#about');
+  assert.ok(txt.includes('Versie ' + r[0].v)); assert.match(txt, /Uitgebracht op \d+ [a-z]+ \d{4}, \d\d:\d\d uur/);
+  await p.click('#about-back'); await p.waitForSelector('#start'); assert.deepEqual(p.errors, []);
+});

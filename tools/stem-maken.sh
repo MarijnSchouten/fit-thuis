@@ -25,17 +25,17 @@ while IFS=$'\t' read -r f t prev; do
     if [ "$code" = "401" ] || [ "$code" = "404" ]; then echo "Controleer de sleutel en de Voice ID en probeer opnieuw."; exit 1; fi
   fi
 done <<'LIJST'
-vast-spraak-aan	Spraak staat aan.
+vast-spraak-aan	Spraak staat aan.	We zijn nu bezig met de training.
 vast-maak-klaar	Maak je klaar. De eerste oefening:
 vast-rust	Rust.
-vast-hierna	Hierna:
+vast-hierna	Hierna:	We zijn nu bezig met de training.
 vast-pauze-water	Even pauze. Drink wat water.
 vast-nog-tien	Nog tien seconden.	Je bent goed bezig, blijf rustig doorademen.
-vast-wissel	Wissel van kant.
-vast-verder	Verder.
-vast-klaar	Goed gedaan! De training is klaar.
+vast-wissel	Wissel van kant.	We zijn nu bezig met de training.
+vast-verder	We gaan verder.	De pauze is voorbij.
+vast-klaar	Goed gedaan! De training is klaar.	We zijn nu bezig met de training.
 aanm-1	Goed bezig!
-aanm-3	Mooi zo, ga zo door.
+aanm-3	Mooi zo, ga zo door.	We zijn nu bezig met de training.
 aanm-4	Je doet het hartstikke goed.
 sec-30	Dertig seconden.	Dit is de volgende oefening in je training. De oefening duurt
 sec-35	Vijfendertig seconden.	Dit is de volgende oefening in je training. De oefening duurt
@@ -47,79 +47,79 @@ sec-60	Zestig seconden.	Dit is de volgende oefening in je training. De oefening 
 sec-65	Vijfenzestig seconden.	Dit is de volgende oefening in je training. De oefening duurt
 sec-70	Zeventig seconden.	Dit is de volgende oefening in je training. De oefening duurt
 sec-75	Vijfenzeventig seconden.	Dit is de volgende oefening in je training. De oefening duurt
-sec-80	Tachtig seconden.	Dit is de volgende oefening in je training. De oefening duurt
+sec-80	Tachtig seconden.
 sec-85	Vijfentachtig seconden.	Dit is de volgende oefening in je training. De oefening duurt
 sec-90	Negentig seconden.	Dit is de volgende oefening in je training. De oefening duurt
-deel-warming-up	Warming-up.
-deel-kern	Kern.
-deel-rustige-beweging	Rustige beweging.
+deel-warming-up	Warming-up.	We zijn nu bezig met de training.
+deel-kern	Kern.	We zijn nu bezig met de training.
+deel-rustige-beweging	Rustige beweging.	We zijn nu bezig met de training.
 deel-cooling-down	Cooling-down.
 deel-kern-1-van-2	Kern, ronde één van twee.
 deel-kern-2-van-2	Kern, ronde twee van twee.
 deel-kern-1-van-3	Kern, ronde één van drie.
-deel-kern-2-van-3	Kern, ronde twee van drie.
-deel-kern-3-van-3	Kern, ronde drie van drie.
+deel-kern-2-van-3	Kern, ronde twee van drie.	We gaan verder met de training.
+deel-kern-3-van-3	Kern, ronde drie van drie.	We gaan verder met de training.
 deel-kern-1-van-4	Kern, ronde één van vier.
-deel-kern-2-van-4	Kern, ronde twee van vier.
-deel-kern-3-van-4	Kern, ronde drie van vier.
-deel-kern-4-van-4	Kern, ronde vier van vier.
+deel-kern-2-van-4	Kern, ronde twee van vier.	We gaan verder met de training.
+deel-kern-3-van-4	Kern, ronde drie van vier.	We gaan verder met de training.
+deel-kern-4-van-4	Kern, ronde vier van vier.	We gaan verder met de training.
 oef-stoel	Opstaan uit stoel.	We gaan verder met de training. De volgende oefening is:
-oef-squat	Squat.	We gaan verder met de training. De volgende oefening is:
-oef-kuit	Kuitheffen.	We gaan verder met de training. De volgende oefening is:
-oef-zijbeen	Zijwaarts been heffen.	We gaan verder met de training. De volgende oefening is:
-oef-achterbeen	Been naar achter.	We gaan verder met de training. De volgende oefening is:
+oef-squat	De squat, zak door je knieën.	We gaan verder met de training. De volgende oefening is:
+oef-kuit	Je kuiten heffen, op je tenen.	We gaan verder met de training. De volgende oefening is:
+oef-zijbeen	Zijwaarts been heffen.
+oef-achterbeen	Been naar achteren.	We gaan verder met de training. De volgende oefening is:
 oef-uitval	Uitvalspas.	We gaan verder met de training. De volgende oefening is:
-oef-step	Step-up op traptree.	We gaan verder met de training. De volgende oefening is:
-oef-brug	Bruggetje.	We gaan verder met de training. De volgende oefening is:
-oef-muurzit	Muurzit.	We gaan verder met de training. De volgende oefening is:
-oef-pushup	Push-up.	We gaan verder met de training. De volgende oefening is:
+oef-step	Step-up op traptree.
+oef-brug	Het bruggetje.
+oef-muurzit	Zitten tegen de muur.	We gaan verder met de training. De volgende oefening is:
+oef-pushup	De push-up.
 oef-armheffen	Armen heffen met flessen.	We gaan verder met de training. De volgende oefening is:
-oef-curl	Bicepscurl.	We gaan verder met de training. De volgende oefening is:
+oef-curl	De bicepscurl, met flessen.	We gaan verder met de training. De volgende oefening is:
 oef-roei	Roeien met flessen.	We gaan verder met de training. De volgende oefening is:
 oef-druk	Boven het hoofd drukken.	We gaan verder met de training. De volgende oefening is:
-oef-dip	Triceps dip op stoel.	We gaan verder met de training. De volgende oefening is:
+oef-dip	Trieseps dip, op een stoel.	We gaan verder met de training. De volgende oefening is:
 oef-schouderblad	Schouderbladen knijpen.	We gaan verder met de training. De volgende oefening is:
-oef-knieheffen	Knie heffen.	We gaan verder met de training. De volgende oefening is:
+oef-knieheffen	Knieën heffen.	We gaan verder met de training. De volgende oefening is:
 oef-draaien	Romp draaien.	We gaan verder met de training. De volgende oefening is:
-oef-plank	Plank.	We gaan verder met de training. De volgende oefening is:
+oef-plank	De plank.
 oef-kever	Dode kever.	We gaan verder met de training. De volgende oefening is:
 oef-vogelhond	Vogel-hond.	We gaan verder met de training. De volgende oefening is:
-oef-zijbuig	Zijwaarts buigen.	We gaan verder met de training. De volgende oefening is:
+oef-zijbuig	Zijwaarts buigen.
 oef-beenheffen	Benen heffen liggend.	We gaan verder met de training. De volgende oefening is:
 oef-marcheren	Marcheren op de plaats.	We gaan verder met de training. De volgende oefening is:
 oef-staptik	Stap-tik opzij.	We gaan verder met de training. De volgende oefening is:
-oef-hielen	Hielen naar billen.	We gaan verder met de training. De volgende oefening is:
-oef-boksen	Schaduwboksen.	We gaan verder met de training. De volgende oefening is:
+oef-hielen	Hielen naar billen.
+oef-boksen	Schaduw boksen.	We gaan verder met de training. De volgende oefening is:
 oef-jack	Jumping jack.	We gaan verder met de training. De volgende oefening is:
 oef-knieelleboog	Knie naar elleboog.	We gaan verder met de training. De volgende oefening is:
 oef-schaats	Schaatspas.	We gaan verder met de training. De volgende oefening is:
 oef-wandelen	Stappen heen en terug.	We gaan verder met de training. De volgende oefening is:
-oef-trap	Traplopen.	We gaan verder met de training. De volgende oefening is:
+oef-trap	Traplopen.
 oef-mountain	Mountain climbers.	We gaan verder met de training. De volgende oefening is:
 oef-burpee	Burpee.	We gaan verder met de training. De volgende oefening is:
 oef-eenbeen	Op één been staan.	We gaan verder met de training. De volgende oefening is:
-oef-koord	Koorddansen.	We gaan verder met de training. De volgende oefening is:
-oef-tandem	Tandemstand.	We gaan verder met de training. De volgende oefening is:
+oef-koord	Koord dansen.	We gaan verder met de training. De volgende oefening is:
+oef-tandem	Tandemstand.
 oef-verplaatsen	Gewicht verplaatsen.	We gaan verder met de training. De volgende oefening is:
-oef-klok	Klok-reiken.	We gaan verder met de training. De volgende oefening is:
-oef-opstalopen	Opstaan en lopen.	We gaan verder met de training. De volgende oefening is:
-oef-schouderrol	Schouderrollen.	We gaan verder met de training. De volgende oefening is:
+oef-klok	Klok reiken.	We gaan verder met de training. De volgende oefening is:
+oef-opstalopen	Opstaan en lopen.
+oef-schouderrol	Schouderrollen.
 oef-nek	Nekdraaien.	We gaan verder met de training. De volgende oefening is:
 oef-armcirkel	Armcirkels.	We gaan verder met de training. De volgende oefening is:
 oef-heup	Heupcirkels.	We gaan verder met de training. De volgende oefening is:
-oef-hamstring	Hamstringrek.	We gaan verder met de training. De volgende oefening is:
+oef-hamstring	Hemstring rek.	We gaan verder met de training. De volgende oefening is:
 oef-kuitrek	Kuitrek tegen muur.	We gaan verder met de training. De volgende oefening is:
-oef-bovenbeen	Bovenbeenrek staand.	We gaan verder met de training. De volgende oefening is:
-oef-borst	Borst openen.	We gaan verder met de training. De volgende oefening is:
-oef-katkoe	Kat-koe.	We gaan verder met de training. De volgende oefening is:
+oef-bovenbeen	Bovenbeenrek staand.
+oef-borst	Borst openen.
+oef-katkoe	De kat en de koe.
 oef-adem	Rustige buikademhaling.	We gaan verder met de training. De volgende oefening is:
 oef-zijplank	Zijplank.	We gaan verder met de training. De volgende oefening is:
 oef-rugstrek	Rugstrekken.	We gaan verder met de training. De volgende oefening is:
 oef-binnenbeen	Binnenkant been heffen.	We gaan verder met de training. De volgende oefening is:
 oef-heupbuiger	Heupbuigerrek.	We gaan verder met de training. De volgende oefening is:
-oef-billen	Billenrek.	We gaan verder met de training. De volgende oefening is:
-oef-rugdraai	Rug draaien zittend.	We gaan verder met de training. De volgende oefening is:
-oef-binnenbeenrek	Binnenbeenrek.	We gaan verder met de training. De volgende oefening is:
+oef-billen	Billenrek.
+oef-rugdraai	Rug draaien zittend.
+oef-binnenbeenrek	Binnenkant van je benen rekken.	We gaan verder met de training. De volgende oefening is:
 oef-enkelpols	Enkels en polsen draaien.	We gaan verder met de training. De volgende oefening is:
 uitleg-stoel	Zit voor op een stevige stoel, voeten op heupbreedte. Sta op en ga gecontroleerd weer zitten.
 uitleg-squat	Voeten op heupbreedte. Duw je billen naar achter alsof je gaat zitten, knieën in de richting van je tenen.

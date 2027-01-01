@@ -6,7 +6,7 @@ cd "$(dirname "$0")" || exit 1
 one() {
   IFS=$'\t' read -r f v t prev <<<"$2"; o="uit/$1/$f.$v.mp3"; [ -s "$o" ] && exit 0; mkdir -p "uit/$1"
   [ "$1" = man ] && id=5vUb5iqJ5i530g2iaGbH || id=MDB5TTttFQpqUo9sJd2G
-  if [ "$v" = b ]; then extra=',"model_id":"eleven_turbo_v2_5","language_code":"nl"'; else extra=',"model_id":"eleven_multilingual_v2"'; fi
+  if [ "$v" = b ] || [ "$v" = e ]; then extra=',"model_id":"eleven_turbo_v2_5","language_code":"nl"'; else extra=',"model_id":"eleven_multilingual_v2"'; fi
   [ -n "$prev" ] && extra="$extra,\"previous_text\":\"$prev\""
   for n in 1 2 3; do
     c=$(curl -s -o "$o" -w '%{http_code}' -X POST "https://api.elevenlabs.io/v1/text-to-speech/$id?output_format=mp3_44100_128" -H "xi-api-key: $ELEVENLABS_API_KEY" -H 'Content-Type: application/json' \
@@ -16,5 +16,5 @@ one() {
   echo "FOUT $c $1 $f.$v: $(head -c 200 "$o")"; rm -f "$o"
 }
 export -f one
-for s in man vrouw; do tr '\n' '\0' < lijst.tsv | xargs -0 -P 4 -n 1 bash -c 'one "$0" "$1"' "$s"; done
-echo "klaar: $(ls uit/*/*.mp3 | wc -l) van $(( $(grep -c . lijst.tsv) * 2 ))"
+for s in man vrouw; do tr '\n' '\0' < "${1:-lijst.tsv}" | xargs -0 -P 4 -n 1 bash -c 'one "$0" "$1"' "$s"; done
+echo "klaar: $(ls uit/*/*.mp3 | wc -l) van $(( $(grep -c . "${1:-lijst.tsv}") * 2 ))"

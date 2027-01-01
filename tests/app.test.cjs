@@ -303,17 +303,17 @@ const fakeHR = p => p.evaluate(() => {
 const beat = async (p, n, secs) => { for (let i = 0; i < secs; i++) { await p.evaluate(x => pols(x), n); await p.clock.runFor(1000); } };
 const toWork = p => p.evaluate(() => { while (player.phases[player.i].type !== 'work') enterPhase(player.i + 1); });
 
-test('live hartslag: waarschuwt na 10 s en pauzeert na 30 s boven de grens; verder kan pas eronder', async t => {
+test('live hartslag: waarschuwt na 3 s en pauzeert na 30 s boven de grens; verder kan pas eronder', async t => {
   const { p, get } = await open(t, { profile: prof(), history: hist(8) }); // 50 jaar: grens 135
   await fakeHR(p); await p.click('#hr-btn'); await p.waitForFunction(() => HR.state === 'aan');
   await p.evaluate(() => pols(300, true)); assert.equal(await p.evaluate(() => HR.bpm), 300);
   await p.evaluate(() => { pols(90); window.gezegd = []; const o = say; say = (x, i) => { gezegd.push(typeof x === 'string' ? x : ''); o(x, i); }; startPlayer(buildWorkout(new Date())); });
-  await toWork(p); await beat(p, 134, 3);
-  assert.match(await p.innerText('#hr-badge'), /134/); assert.equal(await p.evaluate(() => hrHigh()), false);
+  await toWork(p); await beat(p, 135, 3); // precies op de grens is nog goed
+  assert.match(await p.innerText('#hr-badge'), /135/); assert.equal(await p.evaluate(() => hrHigh()), false);
   await toWork(p); await p.evaluate(() => { player.end += 600000; });
-  await beat(p, 140, 8); assert.equal(await p.evaluate(() => gezegd.some(x => /te hoog/.test(x))), false);
-  await beat(p, 140, 5); assert.ok(await p.evaluate(() => gezegd.some(x => /Doe rustiger aan/.test(x)))); assert.equal(await p.evaluate(() => player.paused), false);
-  await beat(p, 140, 20); assert.equal(await p.evaluate(() => player.paused), true);
+  await beat(p, 140, 2); assert.equal(await p.evaluate(() => gezegd.some(x => /te hoog/.test(x))), false);
+  await beat(p, 140, 4); assert.ok(await p.evaluate(() => gezegd.some(x => /Doe rustiger aan/.test(x)))); assert.equal(await p.evaluate(() => player.paused), false);
+  await beat(p, 140, 27); assert.equal(await p.evaluate(() => player.paused), true);
   assert.equal(await p.isDisabled('#hr-go'), true);
   await beat(p, 120, 2); await p.click('#hr-go');
   assert.equal(await p.evaluate(() => player.paused), false); assert.equal(await p.locator('#hr-card').count(), 0);
@@ -339,4 +339,21 @@ test('live hartslag: stil signaal telt niet, verbinding komt terug, en zonder Bl
   await p.evaluate(() => { pols(100); }); assert.match(await p.innerText('#hr-badge'), /100/);
   await p.evaluate(() => { stopPlayer(); renderHome(); }); await p.click('#hr-btn'); await p.clock.runFor(7000);
   assert.equal(await p.evaluate(() => HR.state), 'uit'); assert.deepEqual(p.errors, []);
+});
+
+test('eigen hartslaggrens: instelbaar, bevestigen boven het advies, blijft bewaard en geldt niet hoger na klachten', async t => {
+  const { p, get } = await open(t, { profile: prof(), history: hist(8) });
+  await fakeHR(p); assert.equal(await p.inputValue('#hr-lim'), '135');
+  await p.click('#hr-min'); assert.equal((await get('profile')).hrMax, 130);
+  await p.click('#hr-plus'); await p.click('#hr-plus'); assert.equal((await get('profile')).hrMax, 135); // 140: eerst bevestigen
+  await p.click('#hr-no'); assert.equal(await p.inputValue('#hr-lim'), '135');
+  await p.fill('#hr-lim', '142'); await p.press('#hr-lim', 'Tab'); await p.click('#hr-yes');
+  assert.equal(await p.evaluate(() => hrLimit().bpm), 142);
+  await p.fill('#hr-lim', '400'); await p.press('#hr-lim', 'Tab'); assert.match(await p.innerText('#hr-lim-msg'), /tussen 80 en 170/); assert.equal(await p.evaluate(() => hrLimit().bpm), 142);
+  assert.equal(await p.evaluate(() => cleanProfile(profile).hrMax), 142);
+  await p.click('#nav-profile'); await p.click('#pf button[type=submit]'); assert.equal((await get('profile')).hrMax, 142);
+  assert.equal(await p.evaluate(() => { profile.alert = { date: dayKey(new Date()), t: Date.now(), when: 'x' }; return hrLimit().bpm; }), 120); // 70% van 170
+  assert.equal(await p.evaluate(() => { profile.hrMax = 100; return hrLimit().bpm; }), 100);
+  await p.evaluate(() => { delete profile.alert; renderHome(); }); await p.click('#hr-adv');
+  assert.equal(await p.evaluate(() => hrLimit().bpm), 135); assert.deepEqual(p.errors, []);
 });

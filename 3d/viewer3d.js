@@ -16,7 +16,6 @@ export const MIXAMO = {
 };
 // oefeningen met opgenomen beweging uit de CMU-database (vrij te gebruiken): id -> opties
 export const CMU = {
-  knieheffen: { view: 'quarter', inPlace: true },
   // wandelen: nu eigen animatie (stappen vooruit en achteruit), zie oefeningen3d.js
 };
 
@@ -90,6 +89,16 @@ function makeProps(kind, P) {
     const top = handY - 0.04, z0 = handZ - 0.12;
     g.add(box(1.6, top - 0.04, 0.6, MAT.cab, 0, (top - 0.04) / 2, z0 + 0.32));
     g.add(box(1.7, 0.04, 0.64, MAT.top, 0, top - 0.02, z0 + 0.3));
+  } else if (kind === 'counter-low') {
+    // aanrecht op ellebooghoogte, onderarmen erop
+    const top = handY + 0.02; g.add(box(1.6, top - 0.04, 0.6, MAT.cab, 0, (top - 0.04) / 2, handZ - 0.02)); g.add(box(1.7, 0.04, 0.64, MAT.top, 0, top - 0.02, handZ - 0.04));
+  } else if (kind === 'chair-front') {
+    // stoel voor de persoon met de zitting op handhoogte, leuning van je af
+    const c = chair(handY - 0.03); c.rotation.y = Math.PI; c.position.set(0, 0, handZ + 0.1); g.add(c);
+  } else if (kind === 'wall-side') {
+    g.add(box(0.08, 2.6, 2.4, MAT.wall, P.rHand.x - 0.12, 1.3, 0));
+  } else if (kind === 'cushion') {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), MAT.tape); c.scale.set(0.75, 1.1, 1.3); c.position.set(0, P.root.y + 0.02, P.root.z + 0.42); c.castShadow = true; g.add(c);
   } else if (kind === 'wall') {
     g.add(box(2.4, 2.6, 0.08, MAT.wall, 0, 1.3, handZ + 0.06));
   } else if (kind === 'wall-back') {
@@ -101,8 +110,11 @@ function makeProps(kind, P) {
   } else if (kind === 'chairback-front') {
     // stoel voor de persoon, leuning naar de persoon toe; bovenkant leuning op handhoogte
     const c = chair(0.46); c.position.set(0, 0, handZ + 0.21); c.scale.y = (handY - 0.05) / 0.92; g.add(c);
+  } else if (kind === 'chairback-l') {
+    const c = chair(0.46); c.position.set(P.lHand.x, 0, P.lHand.z + 0.2);
+    c.scale.y = (P.lHand.y - 0.02) / 0.92; g.add(c);
   } else if (kind === 'chairback-r') {
-    const c = chair(0.46); c.rotation.y = Math.PI; c.position.set(P.rHand.x, 0, P.rHand.z + 0.2);
+    const c = chair(0.46); c.position.set(P.rHand.x, 0, P.rHand.z + 0.2);
     c.scale.y = (P.rHand.y - 0.02) / 0.92; g.add(c);
   } else if (kind === 'stairs') {
     // drie treden (17 cm hoog, 28 cm diep) naar een bordes, met een leuning links (gezien naar boven)

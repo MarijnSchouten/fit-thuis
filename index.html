@@ -1051,63 +1051,63 @@ window.Figuur = { E, render, mount, ensureStyle, ids: () => Object.keys(E) };
 <script>
 /* ---------- Oefeningen (uit het document "trainingsopbouw en oefeningen") ---------- */
 const EX = [
-  {id:'stoel', n:'Opstaan uit stoel', c:'onder', max:3, h:'Zit voor op een stevige stoel, voeten op heupbreedte. Sta op en ga gecontroleerd weer zitten.', l:['Met hulp van je handen','Armen gekruist voor de borst','Armen gekruist, in 3 tellen zakken','Net niet gaan zitten en direct weer omhoog, met een fles in je handen','Op één been opstaan en zakken, ander been gestrekt naar voren']},
+  {id:'stoel', n:'Opstaan uit stoel', c:'onder', max:3, h:'Zit voor op een stevige stoel, voeten op heupbreedte. Sta op en ga gecontroleerd weer zitten.', l:['Met hulp van je handen','Armen gekruist voor de borst','Armen gekruist, in 3 tellen zakken','Net niet gaan zitten en direct weer omhoog, met een fles in je handen','Armen gekruist, 5 tellen zakken']},
   {id:'squat', n:'Squat', c:'onder', h:'Voeten op heupbreedte. Duw je billen naar achter alsof je gaat zitten, knieën in de richting van je tenen.', l:['Kwart squat, aanrecht vasthouden','Halve squat, aanrecht vasthouden','Diepe squat, langzaam omhoog','Zonder steun, armen naar voren, diep en gecontroleerd','Squat jump: diep zakken en explosief omhoog springen']},
-  {id:'kuit', n:'Kuitheffen', c:'onder', h:'Ga op je tenen staan en zak langzaam terug. Houd je romp recht.', l:['Met steun van het aanrecht','Zonder steun','Op één been, met steun','Op één been, zonder steun','Op één been op een traptree, hiel diep laten zakken']},
-  {id:'zijbeen', n:'Zijwaarts been heffen', c:'onder', h:'Til je gestrekte been opzij en zet het rustig terug. Romp blijft recht.', l:['Met steun','Zonder steun','Langzaam, 2 tellen boven','Zonder steun, 3 tellen boven houden','Zonder steun, met een fles op je bovenbeen, 3 tellen boven']},
-  {id:'achterbeen', n:'Been naar achter', c:'onder', h:'Til je gestrekte been naar achter en span je bil aan. Niet hol trekken.', l:['Met steun','Zonder steun','Met pauze bovenin','Zonder steun, romp licht voorover, pauze bovenin','Op één been voorover kantelen tot je romp horizontaal is (deadlift op één been)']},
-  {id:'uitval', n:'Uitvalspas', c:'onder', h:'Stap naar voren en laat je achterste knie zakken. Duw terug naar de start.', l:['Kleine stap, met steun','Normale stap','Wisselend links en rechts','Wisselend, met een fles in elke hand','Springende uitvalspas, in de lucht van been wisselen']},
-  {id:'step', n:'Step-up op traptree', c:'onder', h:'Stap op een traptree en weer af. Wissel van voorste been.', l:['Leuning vasthouden','Zonder leuning','In een vlotter tempo','Vlot tempo, met een fles in elke hand','Op de tweede traptree, knie hoog doortrekken']},
-  {id:'brug', n:'Bruggetje', c:'onder', h:'Lig op je rug met gebogen knieën. Til je billen op tot je lichaam een rechte lijn is.', l:['Op en neer','5 tellen vasthouden','Op één been','Op één been, 3 tellen vasthouden','Op één been, voet op de bank of een stoel']},
-  {id:'muurzit', n:'Muurzit', c:'onder', min:2, h:'Rug tegen de muur, zak tot je knieën ongeveer haaks staan en blijf zitten. Rustig doorademen.', l:['Kwart diep, 15 seconden, dan rust','Halverwege, hele tijd vasthouden','Knieën haaks, hele tijd vasthouden','Knieën haaks, met een fles op je bovenbenen','Knieën haaks, één voet net van de grond, halverwege wisselen']},
-  {id:'binnenbeen', n:'Binnenkant been heffen', c:'onder', side:true, h:'Lig op je zij, bovenste been gebogen voor je lichaam. Til het onderste, gestrekte been op en laat het rustig zakken. Halverwege wissel je van kant.', l:['Zittend: een kussen tussen je knieën, 3 tellen stevig samenknijpen','Op je zij, been rustig optillen','Op je zij, 2 tellen boven houden','Op je zij, met een fles op je enkel','Zijplank met je bovenste voet op een stoel, onderste been optillen']},
+  {id:'kuit', n:'Kuitheffen', c:'onder', side:[3,4,5], h:'Ga op je tenen staan en zak langzaam terug. Houd je romp recht.', l:['Met steun van het aanrecht','Zonder steun','Op één been, met steun van het aanrecht','Op één been, zonder steun','Op één been op een traptree, hiel diep laten zakken']},
+  {id:'zijbeen', n:'Zijwaarts been heffen', c:'onder', side:true, h:'Til één gestrekt been opzij en zet het rustig terug. Je romp blijft recht. Halverwege wissel je van been.', l:['Met je hand op een stoelleuning','Zonder steun','Langzaam, 2 tellen boven','Zonder steun, 3 tellen boven houden','Zonder steun, 5 tellen boven houden']},
+  {id:'achterbeen', n:'Been naar achter', c:'onder', side:true, h:'Til één gestrekt been naar achter en span je bil aan. Trek je rug niet hol. Halverwege wissel je van been.', l:['Met je handen op een stoelleuning','Zonder steun','Met pauze bovenin','Zonder steun, romp licht voorover, pauze bovenin','Op één been voorover kantelen tot je romp horizontaal is (deadlift op één been)']},
+  {id:'uitval', n:'Uitvalspas', c:'onder', alt:true, h:'Stap naar voren en laat je achterste knie zakken. Duw terug naar de start en wissel steeds van been.', l:['Kleine stap, steun binnen bereik','Normale stap','Grote stap, 2 tellen onderin blijven','Met een fles in elke hand','Springende uitvalspas, in de lucht van been wisselen']},
+  {id:'step', n:'Step-up op traptree', c:'onder', side:true, h:'Stap met één been op een traptree, zet het andere been bij en stap weer af. Halverwege wissel je van voorste been.', l:['Leuning vasthouden','Zonder leuning','In een vlotter tempo','Vlot tempo, met een fles in elke hand','Vlot tempo, met zwaardere flessen']},
+  {id:'brug', n:'Bruggetje', c:'onder', side:[3,4,5], h:'Lig op je rug met gebogen knieën. Til je billen op tot je lichaam een rechte lijn is.', l:['Op en neer','5 tellen vasthouden','Op één been, het andere been gestrekt','Op één been, 3 tellen vasthouden','Op één been, 5 tellen vasthouden']},
+  {id:'muurzit', n:'Muurzit', c:'onder', side:[5], min:2, h:'Rug tegen de muur, zak tot je knieën ongeveer haaks staan en blijf zitten. Rustig doorademen.', l:['Kwart diep, 15 seconden, dan rust','Halverwege, hele tijd vasthouden','Knieën haaks, hele tijd vasthouden','Knieën haaks, met een fles op je bovenbenen','Knieën haaks, één voet net van de grond']},
+  {id:'binnenbeen', n:'Binnenkant been heffen', c:'onder', side:[2,3,4,5], h1:'Zit rechtop met een kussen tussen je knieën. Knijp je knieën 3 tellen stevig samen en ontspan weer.', h:'Lig op je zij, bovenste been gebogen voor je lichaam. Til het onderste, gestrekte been op en laat het rustig zakken. Halverwege wissel je van kant.', l:['Zittend, met een kussen tussen je knieën','Op je zij, been rustig optillen','Op je zij, 2 tellen boven houden','Op je zij, met een fles op je enkel','Op je zij, met een fles op je enkel, 3 tellen boven houden']},
   {id:'pushup', n:'Push-up', c:'boven', h:'Handen iets breder dan je schouders, lichaam in één lijn. Buig je ellebogen en breng je borst omlaag.', l:['Tegen de muur','Tegen het aanrecht','Op de grond, op je knieën','Op de grond, op je tenen','Op je tenen, 3 tellen zakken en explosief omhoog']},
-  {id:'armheffen', n:'Armen heffen met flessen', c:'boven', h:'Hef je armen gestrekt naar voren tot schouderhoogte en laat ze rustig zakken.', l:['Zonder gewicht','Flesjes van 0,5 liter','Flessen van 1,5 liter','Flessen van 2 liter, 3 tellen omhoog en omlaag','Flessen van 2 liter, afwisselend naar voren en opzij']},
+  {id:'armheffen', n:'Armen heffen met flessen', c:'boven', h:'Hef je armen gestrekt naar voren tot schouderhoogte en laat ze rustig zakken.', l:['Zonder gewicht','Flesjes van 0,5 liter','Flessen van 1,5 liter','Flessen van 2 liter, 3 tellen omhoog en omlaag','Flessen van 2 liter, 2 tellen boven houden']},
   {id:'curl', n:'Bicepscurl', c:'boven', h:'Ellebogen langs je lichaam. Breng de flessen naar je schouders en laat ze rustig zakken.', l:['Flesjes van 0,5 liter','Flessen van 1 liter','Flessen van 1,5 liter','Flessen van 2 liter, heel langzaam zakken','Volle rugzak of tas, 3 tellen zakken']},
-  {id:'roei', n:'Roeien met flessen', c:'boven', h:'Buig voorover met rechte rug. Trek je ellebogen naar achter.', l:['Flesjes van 0,5 liter','Flessen van 1 liter','Flessen van 1,5 liter','Flessen van 2 liter, 2 tellen vasthouden','Volle rugzak met beide handen, 2 tellen vasthouden']},
-  {id:'druk', n:'Boven het hoofd drukken', c:'boven', h:'Start met de flessen bij je schouders en druk ze omhoog tot je armen gestrekt zijn.', l:['Zittend','Staand','Staand, zwaardere flessen','Staand, flessen van 2 liter','Pike push-up: billen hoog, hoofd richting de grond']},
-  {id:'dip', n:'Triceps dip op stoel', c:'boven', h:'Handen op de zitting naast je billen. Buig je ellebogen en duw je weer omhoog.', l:['Voeten dichtbij','Voeten verder weg','Dieper zakken','Benen gestrekt, diep zakken','Benen gestrekt, voeten op een tweede stoel']},
+  {id:'roei', n:'Roeien met flessen', c:'boven', h:'Sta rechtop met een fles in elke hand. Maak een rustige roeibeweging: van laag naar voren, omhoog en weer naar je toe.', l:['Flesjes van 0,5 liter','Flessen van 1 liter','Flessen van 1,5 liter','Flessen van 2 liter, langzaam','Flessen van 2 liter, heel langzaam en met grote cirkels']},
+  {id:'druk', n:'Boven het hoofd drukken', c:'boven', h:'Start met de flessen bij je schouders en druk ze omhoog tot je armen gestrekt zijn.', l:['Zittend','Staand','Staand, zwaardere flessen','Staand, flessen van 2 liter','Staand, flessen van 2 liter, 3 tellen zakken']},
+  {id:'dip', n:'Triceps dip op stoel', c:'boven', h:'Handen op de zitting naast je billen. Buig je ellebogen en duw je weer omhoog.', l:['Voeten dichtbij','Voeten verder weg','Dieper zakken','Benen gestrekt','Benen gestrekt, diep en langzaam zakken']},
   {id:'schouderblad', n:'Schouderbladen knijpen', c:'boven', max:4, h:'Trek je schouderbladen naar elkaar toe, houd 3 tellen vast en ontspan.', l:['Zittend','Staand','Armen gestrekt opzij','Armen gestrekt omhoog in een Y-vorm','Voorovergebogen, armen in een Y-vorm met flesjes']},
-  {id:'knieheffen', n:'Knie heffen', c:'core', h:'Zit rechtop zonder tegen de leuning te hangen. Til je knie richting borst.', l:['Om en om','Beide knieën tegelijk','Langzaam, 2 tellen boven','Beide knieën tegelijk, zonder je handen','Op de rand van de stoel achterover leunen, beide knieën intrekken en uitstrekken']},
-  {id:'draaien', n:'Romp draaien', c:'core', max:4, h:'Zit rechtop, handen gevouwen voor je borst. Draai je romp rustig naar links en rechts.', l:['Zonder gewicht','Met een fles in je handen','In een vlotter tempo','Met een zware fles, voeten net van de grond','Op de grond, achterover leunend, voeten los, fles van links naar rechts']},
-  {id:'plank', n:'Plank', c:'core', h:'Steun op je onderarmen en houd je lichaam in een rechte lijn. Blijf rustig ademen.', l:['Tegen het aanrecht, 15 seconden, dan rust','Tegen het aanrecht, hele tijd vasthouden','Handen op de zitting van een stoel','Op de grond, op je onderarmen','Op de grond, afwisselend een voet optillen']},
+  {id:'knieheffen', n:'Knie heffen', c:'core', alt:[1,3], h:'Zit rechtop zonder tegen de leuning te hangen. Til je knie richting je borst en zet je voet rustig terug.', l:['Om en om','Beide knieën tegelijk','Om en om, langzaam, 2 tellen boven','Beide knieën tegelijk, zonder je handen','Iets achterover leunen, beide knieën intrekken en uitstrekken']},
+  {id:'draaien', n:'Romp draaien', c:'core', max:4, h:'Zit rechtop met je handen voor je borst. Draai je romp rustig om en om naar links en naar rechts.', l:['Zonder gewicht','Met een flesje in elke hand','Met flesjes, iets verder draaien','Met zwaardere flessen, heel rustig','Op de grond, achterover leunend, voeten los, fles van links naar rechts']},
+  {id:'plank', n:'Plank', c:'core', h:'Houd je lichaam in een rechte lijn, van je hoofd tot je hielen. Span je buik aan en blijf rustig ademen.', l:['Onderarmen op het aanrecht, 15 seconden, dan rust','Onderarmen op het aanrecht, hele tijd vasthouden','Handen op de zitting van een stoel','Op de grond, op je onderarmen','Op de grond, om en om een voet optillen']},
   {id:'kever', n:'Dode kever', c:'core', h:'Lig op je rug, armen omhoog, knieën gebogen boven je heupen. Strek tegengestelde arm en been.', l:['Alleen armen','Arm en been','Heel langzaam','Heel langzaam, arm en been net boven de grond','Met een fles in je handen, onderrug blijft plat']},
-  {id:'vogelhond', n:'Vogel-hond', c:'core', h:'Op handen en knieën. Strek tegengestelde arm en been, rug blijft recht.', l:['Alleen een been','Arm en been','3 tellen vasthouden','Strekken, dan elleboog naar knie','Knieën net van de grond, arm en been strekken']},
-  {id:'zijbuig', n:'Zijwaarts buigen', c:'core', max:4, h:'Laat je hand langs je been omlaag glijden en kom rustig terug. Wissel van kant.', l:['Zonder gewicht','Met een fles','Langer onderin blijven','Met een fles boven je hoofd','Met een zware fles boven je hoofd, langzaam']},
+  {id:'vogelhond', n:'Vogel-hond', c:'core', alt:true, h1:'Steun op je handen en knieën. Strek om en om één been naar achter. Je rug blijft recht.', h:'Steun op je handen en knieën. Strek om en om één arm en het been aan de andere kant. Je rug blijft recht.', l:['Alleen een been strekken','Arm en been','3 tellen vasthouden','Strekken, dan elleboog naar knie','Arm en been 5 tellen vasthouden']},
+  {id:'zijbuig', n:'Zijwaarts buigen', c:'core', alt:true, max:4, h:'Sta rechtop. Laat je hand langs je been omlaag glijden, kom rustig terug en buig dan naar de andere kant.', l:['Zonder gewicht','Met een flesje in elke hand','Met flesjes, langer onderin blijven','Met zwaardere flessen, langer onderin blijven','Met een zware fles boven je hoofd, langzaam']},
   {id:'beenheffen', n:'Benen heffen liggend', c:'core', min:2, h:'Lig op je rug, handen naast je billen. Til je benen op en laat ze langzaam zakken, onderrug blijft op de grond.', l:['Knieën gebogen, om en om','Knieën gebogen, samen','Benen gestrekt, samen','Benen gestrekt, net boven de grond stoppen','Benen gestrekt, billen bovenin van de grond tillen']},
-  {id:'zijplank', n:'Zijplank', c:'core', side:true, h:'Lig op je zij en steun op je onderarm, elleboog onder je schouder. Til je heup op tot je lichaam een rechte lijn is. Halverwege wissel je van kant.', l:['Staand, schuin met je onderarm tegen de muur','Op de grond, knieën gebogen, 15 seconden, dan rust','Op de grond, knieën gebogen, hele tijd vasthouden','Benen gestrekt, voeten op elkaar','Benen gestrekt, heup rustig laten zakken en weer optillen']},
-  {id:'rugstrek', n:'Rugstrekken', c:'core', h:'Lig op je buik, armen gestrekt boven je hoofd. Til je borst, armen en benen een klein stukje op en zak rustig terug. Blijf naar de grond kijken.', l:['Armen langs je lichaam, alleen hoofd en schouders iets optillen','Armen boven je hoofd, armen en borst optillen','Armen en benen tegelijk optillen','Armen en benen 3 tellen vasthouden','Armen en benen omhoog houden en om en om rustig op en neer bewegen']},
-  {id:'marcheren', n:'Marcheren op de plaats', c:'cardio', h:'Til afwisselend je knieën op en zwaai je armen mee.', l:['Zittend','Staand','Hoge knieën','Joggen op de plaats','Sprinten op de plaats met hoge knieën']},
-  {id:'staptik', n:'Stap-tik opzij', c:'cardio', max:4, h:'Stap opzij, tik je andere voet bij en ga de andere kant op. Houd een ritme aan.', l:['Rustig tempo','Met armbewegingen','Dubbele stap','Vlot tempo, armen boven je hoofd','Zijwaarts springen, armen mee']},
-  {id:'hielen', n:'Hielen naar billen', c:'cardio', h:'Breng afwisselend je hiel naar je bil.', l:['Met steun','Zonder steun','Vlotter tempo','In looptempo','Sprinttempo']},
-  {id:'boksen', n:'Schaduwboksen', c:'cardio', h:'Stoot afwisselend je armen naar voren, licht verend in je knieën.', l:['Zittend','Staand','Met stapjes erbij','Snelle stoten met flesjes in je handen','Snelle combinaties, elke 4 stoten door je knieën zakken']},
+  {id:'zijplank', n:'Zijplank', c:'core', side:true, h1:'Ga met je zij naar de muur staan en leun er schuin tegenaan met je onderarm. Houd je lichaam in een rechte lijn. Halverwege wissel je van kant.', h:'Lig op je zij en steun op je onderarm, elleboog onder je schouder. Til je heup op tot je lichaam een rechte lijn is. Halverwege wissel je van kant.', l:['Staand, schuin met je onderarm tegen de muur','Op de grond, knieën gebogen, 15 seconden, dan rust','Op de grond, knieën gebogen, hele tijd vasthouden','Benen gestrekt, voeten op elkaar','Benen gestrekt, heup rustig laten zakken en weer optillen']},
+  {id:'rugstrek', n:'Rugstrekken', c:'core', h:'Lig op je buik. Til je borst een klein stukje op en zak rustig terug. Blijf naar de grond kijken.', l:['Armen langs je lichaam','Armen gestrekt boven je hoofd, til ze mee op','Armen en benen tegelijk optillen','Armen en benen 3 tellen vasthouden','Armen en benen 5 tellen vasthouden']},
+  {id:'marcheren', n:'Marcheren op de plaats', c:'cardio', h:'Til om en om je knieën op en zwaai je armen mee.', l:['Zittend','Staand','Hoge knieën','Joggen op de plaats','Sprinten op de plaats met hoge knieën']},
+  {id:'staptik', n:'Stap-tik opzij', c:'cardio', max:4, h:'Stap opzij, tik je andere voet bij en ga dan de andere kant op. Houd een rustig ritme aan.', l:['Rustig tempo','Iets vlotter, armen mee','Vlot tempo, grote stappen','Vlot tempo, armen boven je hoofd','Zijwaarts springen, armen mee']},
+  {id:'hielen', n:'Hielen naar billen', c:'cardio', h:'Breng om en om je hiel naar je bil.', l:['Met je handen op een stoelleuning','Zonder steun','Vlotter tempo','In looptempo','Sprinttempo']},
+  {id:'boksen', n:'Schaduwboksen', c:'cardio', h:'Stoot om en om je armen naar voren en trek ze meteen weer terug.', l:['Zittend','Staand','Staand, in een vlotter tempo','Snelle stoten met flesjes in je handen','Snelle combinaties, elke 4 stoten door je knieën zakken']},
   {id:'jack', n:'Jumping jack', c:'cardio', h:'Spreid je benen en breng tegelijk je armen omhoog. Terug naar het midden en herhaal.', l:['Alleen armen','Uitstappen in plaats van springen','Vlot uitstappen','Echte jumping jack met een sprongetje','Echte jumping jack, door je knieën zakken bij het landen']},
-  {id:'knieelleboog', n:'Knie naar elleboog', c:'cardio', h:'Breng je knie omhoog naar de tegenovergestelde elleboog.', l:['Zittend','Staand','Vlotter tempo','Vlot tempo, knie boven heuphoogte','Met een sprongetje van been wisselen']},
+  {id:'knieelleboog', n:'Knie naar elleboog', c:'cardio', h:'Breng je knie omhoog naar de elleboog van de andere kant. Wissel steeds van kant.', l:['Zittend','Staand','Vlotter tempo','Vlot tempo, knie boven heuphoogte','Met een sprongetje van been wisselen']},
   {id:'schaats', n:'Schaatspas', c:'cardio', h:'Stap of spring zijwaarts over, licht voorovergebogen, alsof je schaatst.', l:['Kleine passen','Grotere passen','Met armzwaai','Met een klein sprongetje','Grote sprongen, even stil staan op één been']},
-  {id:'wandelen', n:'Stappen heen en terug', c:'cardio', max:3, h:'Stap stevig drie passen naar voren en drie passen terug, met actieve armzwaai. Een meter ruimte is genoeg.', l:['Rustig tempo','Stevig tempo','Met hoge knieën','Stevig, met flesjes in je handen','Heel stevig, met grote passen']},
+  {id:'wandelen', n:'Stappen heen en terug', c:'cardio', max:3, h:'Stap stevig drie passen naar voren en drie passen terug, met actieve armzwaai. Een meter ruimte is genoeg.', l:['Rustig tempo','Stevig tempo','Stevig tempo, armen flink mee','Stevig, met flesjes in je handen','Heel stevig, met grote passen']},
   {id:'trap', n:'Traplopen', c:'cardio', h:'Loop de trap op en af, met de leuning binnen bereik.', l:['Eén keer op en af','Twee keer op en af','In een vlotter tempo','Vlot tempo, leuning binnen bereik','Twee treden tegelijk omhoog, rustig naar beneden']},
   {id:'mountain', n:'Mountain climbers', c:'cardio', min:2, h:'Handen onder je schouders, lichaam in één lijn. Trek afwisselend je knieën naar je borst.', l:['Handen op het aanrecht, rustig','Handen op de zitting van een stoel','Op de grond, rustig tempo','Op de grond, vlot tempo','Op de grond, sprinttempo']},
   {id:'burpee', n:'Burpee', c:'cardio', min:3, h:'Zak door je knieën, handen op de grond, stap of spring naar een plank en kom weer omhoog.', l:['Handen op een stoel, uit- en instappen','Handen op de grond, uit- en instappen','Uit- en inspringen, rechtop komen','Uit- en inspringen met een sprong omhoog','Met een push-up onderin en een sprong omhoog']},
-  {id:'eenbeen', n:'Op één been staan', c:'balans', side:true, h:'Til één voet net van de grond. Kijk naar een vast punt. Halverwege wissel je van been.', l:['Met steun van het aanrecht','Eén vingertop op het aanrecht','Zonder steun','Zonder steun met je ogen dicht, steun binnen bereik','Op een kussen, ogen dicht']},
+  {id:'eenbeen', n:'Op één been staan', c:'balans', side:true, h:'Til één voet net van de grond. Kijk naar een vast punt. Halverwege wissel je van been.', l:['Met je hand op een stoelleuning','Eén vingertop op een stoelleuning','Zonder steun','Zonder steun met je ogen dicht, steun binnen bereik','Op een kussen, ogen dicht']},
   {id:'koord', n:'Koorddansen', c:'balans', h:'Loop in een rechte lijn en zet je hiel steeds direct voor je tenen.', l:['Langs de muur','Vrij lopen','Ook achteruit','Hoofd rustig van links naar rechts draaien','Op je tenen lopen, ook achteruit']},
-  {id:'tandem', n:'Tandemstand', c:'balans', side:true, h:'Zet je voeten precies achter elkaar en sta stil. Halverwege wissel je de voorste voet.', l:['Met steun','Zonder steun','Ogen dicht, steun binnen bereik','Op een kussen, steun binnen bereik','Op een kussen, ogen dicht']},
-  {id:'verplaatsen', n:'Gewicht verplaatsen', c:'balans', h:'Verplaats je gewicht rustig van voet naar voet, en daarna van voor naar achter.', l:['Kleine bewegingen','Grote bewegingen','Op je tenen','Op één been, kleine bewegingen','Op één been, ogen dicht']},
-  {id:'klok', n:'Klok-reiken', c:'balans', side:true, h:'Sta op één been en tik met je andere voet rondom op de grond, als de cijfers van een klok.', l:['Met steun','Zonder steun','Verder reiken','Zonder steun, zo ver mogelijk reiken','Diep door je standbeen zakken, zo ver mogelijk reiken']},
+  {id:'tandem', n:'Tandemstand', c:'balans', side:true, h:'Zet je voeten precies achter elkaar en sta stil. Halverwege wissel je de voorste voet.', l:['Met je hand op een stoelleuning','Zonder steun','Ogen dicht, steun binnen bereik','Op een kussen, steun binnen bereik','Op een kussen, ogen dicht']},
+  {id:'verplaatsen', n:'Gewicht verplaatsen', c:'balans', h:'Verplaats je gewicht rustig van voet naar voet, en daarna van voor naar achter.', l:['Kleine bewegingen','Grote bewegingen','Grote bewegingen, 2 tellen blijven hangen','Zo ver mogelijk, steun binnen bereik','Zo ver mogelijk, ogen dicht, steun binnen bereik']},
+  {id:'klok', n:'Klok-reiken', c:'balans', side:true, h:'Sta op één been en tik met je andere voet rondom op de grond, als de cijfers van een klok. Halverwege wissel je van been.', l:['Met je hand op een stoelleuning','Zonder steun','Verder reiken','Zonder steun, zo ver mogelijk reiken','Diep door je standbeen zakken, zo ver mogelijk reiken']},
   {id:'opstalopen', n:'Opstaan en lopen', c:'balans', max:3, h:'Sta op uit de stoel, loop 3 meter, draai om en ga weer zitten.', l:['Rustig','Vlot','Met een omweg om een obstakel','Zo vlot als veilig kan, met een omweg','Zo vlot als veilig kan, zonder je handen']},
-  {id:'schouderrol', n:'Schouderrollen', c:'souplesse', h:'Draai je schouders in grote cirkels naar achter.', l:['Kleine cirkels','Grote cirkels','Met armen mee','Met flesjes in je handen','Met flesjes, ook naar voren']},
-  {id:'nek', n:'Nekdraaien', c:'souplesse', h:'Draai je hoofd langzaam naar links en naar rechts. Niet forceren.', l:['Kleine beweging','Iets verder','2 tellen vasthouden','Ook kin naar je borst, 3 tellen vasthouden','Ook oor naar schouder, 3 tellen vasthouden']},
+  {id:'schouderrol', n:'Schouderrollen', c:'souplesse', h:'Draai je schouders in grote cirkels naar achter.', l:['Kleine cirkels','Grote cirkels','Grote cirkels, langzaam','Met flesjes in je handen','Met flesjes, heel langzaam']},
+  {id:'nek', n:'Nekdraaien', c:'souplesse', h:'Draai je hoofd langzaam om en om naar links en naar rechts. Forceer niets.', l:['Kleine beweging','Iets verder','2 tellen vasthouden','3 tellen vasthouden','5 tellen vasthouden']},
   {id:'armcirkel', n:'Armcirkels', c:'souplesse', h:'Strek je armen opzij en maak cirkels. Halverwege draai je om.', l:['Kleine cirkels','Grote cirkels','Beide richtingen','Met flesjes in je handen','Met flesjes, grote cirkels, beide richtingen']},
   {id:'heup', n:'Heupcirkels', c:'souplesse', h:'Handen op je heupen. Draai rustige cirkels met je bekken.', l:['Kleine cirkels','Grote cirkels','Heel langzaam','Grote, langzame cirkels, beide richtingen','Op één been, grote cirkels met je knie']},
-  {id:'hamstring', n:'Hamstringrek', c:'souplesse', side:true, stretch:true, h:'Zit voor op de stoel, één been gestrekt met de hiel op de grond. Buig voorover met rechte rug.', l:['Klein beetje voorover','Verder voorover','Langer vasthouden','Staand, hiel op een traptree','Staand, hiel op stoelhoogte']},
-  {id:'kuitrek', n:'Kuitrek tegen muur', c:'souplesse', side:true, stretch:true, h:'Handen tegen de muur, één been naar achter met de hiel op de grond. Leun naar voren.', l:['Kleine stap','Grotere stap','Langer vasthouden','Op een traptree, hiel laten zakken','Op een traptree, knie licht gebogen en gestrekt']},
-  {id:'bovenbeen', n:'Bovenbeenrek staand', c:'souplesse', side:true, stretch:true, h:'Houd je vast en breng je hiel naar je bil. Knieën naast elkaar.', l:['Met handdoek om je enkel','Met je hand','Zonder steun','Zonder steun, langer vasthouden','Zonder steun, bekken naar voren kantelen']},
-  {id:'borst', n:'Borst openen', c:'souplesse', stretch:true, h:'Vouw je handen achter je rug en duw je borst naar voren.', l:['Klein','Verder','Armen hoger','In een deuropening, onderarmen tegen de deurpost','In een deuropening, één arm, ook hoger en lager']},
-  {id:'katkoe', n:'Kat-koe', c:'souplesse', stretch:true, h:'Maak je rug afwisselend bol en hol, rustig op je ademhaling.', l:['Zittend','Op handen en knieën','Heel langzaam','Op handen en knieën, heel langzaam','Op handen en knieën, daarna naar kindhouding']},
+  {id:'hamstring', n:'Hamstringrek', c:'souplesse', side:true, stretch:true, h:'Zit voor op de stoel, één been gestrekt met de hiel op de grond. Buig voorover met een rechte rug. Halverwege wissel je van been.', l:['Klein beetje voorover','Verder voorover','Langer vasthouden','Verder voorover, langer vasthouden','Zo ver als prettig is, langer vasthouden']},
+  {id:'kuitrek', n:'Kuitrek tegen muur', c:'souplesse', side:true, stretch:true, h:'Zet je handen tegen de muur en één been naar achter, met de hiel op de grond. Leun naar voren. Halverwege wissel je van been.', l:['Kleine stap','Grotere stap','Langer vasthouden','Grotere stap, langer vasthouden','Zo groot mogelijke stap, langer vasthouden']},
+  {id:'bovenbeen', n:'Bovenbeenrek staand', c:'souplesse', side:true, stretch:true, h:'Breng één hiel naar je bil en houd je enkel vast. Houd je knieën naast elkaar. Halverwege wissel je van been.', l:['Met een hand op een stoelleuning, handdoek om je enkel','Met een hand op een stoelleuning','Zonder steun','Zonder steun, langer vasthouden','Zonder steun, bekken naar voren kantelen']},
+  {id:'borst', n:'Borst openen', c:'souplesse', stretch:true, h:'Vouw je handen achter je rug en duw je borst naar voren.', l:['Klein','Verder','Armen hoger','Armen hoger, langer vasthouden','Zo hoog als prettig is, langer vasthouden']},
+  {id:'katkoe', n:'Kat-koe', c:'souplesse', stretch:true, h:'Maak je rug afwisselend bol en hol, rustig op je ademhaling.', l:['Zittend','Op handen en knieën','Heel langzaam','Op handen en knieën, heel langzaam','Op handen en knieën, bol en hol 3 tellen vasthouden']},
   {id:'heupbuiger', n:'Heupbuigerrek', c:'souplesse', side:true, stretch:true, h:'Zet een grote stap, achterste hiel los van de grond. Span je billen aan en schuif je heup naar voren tot je rek voelt aan de voorkant van je achterste heup.', l:['Kleine stap, hand aan een stoel','Grotere stap','Arm aan de kant van het achterste been omhoog','Knielend, achterste knie op een kussen','Knielend, arm omhoog en iets naar de andere kant buigen']},
-  {id:'billen', n:'Billenrek', c:'souplesse', side:true, stretch:true, h:'Zit rechtop op een stoel en leg je enkel op je andere knie. Buig met rechte rug voorover tot je rek voelt in je bil.', l:['Enkel op je scheenbeen, rechtop blijven','Enkel op je knie, rechtop','Enkel op je knie, iets voorover','Verder voorover, licht op je knie duwen','Liggend op je rug, gekruiste been naar je borst trekken']},
-  {id:'rugdraai', n:'Rug draaien zittend', c:'souplesse', stretch:true, h:'Zit rechtop, armen gekruist voor je borst. Draai je bovenlichaam rustig naar één kant, houd even vast en draai dan naar de andere kant. Je bekken blijft recht.', l:['Klein beetje draaien','Verder draaien','Langer vasthouden','Hand op de leuning, iets verder meedraaien','Liggend op je rug, knieën samen naar links en rechts laten zakken']},
-  {id:'binnenbeenrek', n:'Binnenbeenrek', c:'souplesse', stretch:true, h:'Sta wijdbeens, tenen iets naar buiten. Buig één knie en schuif je gewicht naar die kant tot je rek voelt aan de binnenkant van je andere been. Wissel van kant.', l:['Kleine spreiding, hand aan een stoel','Grotere spreiding','Langer vasthouden','Dieper zakken','Diep zakken, handen op de grond']},
-  {id:'enkelpols', n:'Enkels en polsen draaien', c:'souplesse', side:true, h:'Zit rechtop. Til één voet iets op en draai rondjes met je enkel, en draai tegelijk rondjes met je polsen. Halverwege neem je de andere voet.', l:['Kleine rondjes','Grote rondjes','Beide richtingen','Staand op één been, steun binnen bereik','Staand op één been, zonder steun']},
+  {id:'billen', n:'Billenrek', c:'souplesse', side:true, stretch:true, h:'Zit rechtop op een stoel en leg één enkel op je andere knie. Buig met een rechte rug voorover tot je rek voelt in je bil. Halverwege wissel je van been.', l:['Een klein beetje voorover','Iets verder voorover','Iets voorover, langer vasthouden','Verder voorover, langer vasthouden','Zo ver als prettig is, langer vasthouden']},
+  {id:'rugdraai', n:'Rug draaien zittend', c:'souplesse', alt:true, stretch:true, h:'Zit rechtop, armen gekruist voor je borst. Draai je bovenlichaam rustig naar één kant, houd even vast en draai dan naar de andere kant. Je bekken blijft recht.', l:['Klein beetje draaien','Verder draaien','Langer vasthouden','Zo ver als prettig is, langer vasthouden','Zo ver als prettig is, heel langzaam']},
+  {id:'binnenbeenrek', n:'Binnenbeenrek', c:'souplesse', alt:true, stretch:true, h:'Sta wijdbeens, tenen iets naar buiten. Buig één knie en schuif je gewicht naar die kant tot je rek voelt aan de binnenkant van je andere been. Ga daarna rustig naar de andere kant.', l:['Kleine spreiding, steun binnen bereik','Grotere spreiding','Langer vasthouden','Dieper zakken','Diep zakken, langer vasthouden']},
+  {id:'enkelpols', n:'Enkels en polsen draaien', c:'souplesse', side:true, h:'Zit rechtop. Til één voet iets op en draai rondjes met je enkel, en draai tegelijk rondjes met je polsen. Halverwege neem je de andere voet.', l:['Kleine rondjes','Grote rondjes','Beide richtingen','Grote rondjes, langzaam','Grote rondjes, beide richtingen, langzaam']},
   {id:'adem', n:'Rustige buikademhaling', c:'souplesse', h:'Adem 4 tellen in door je neus en 6 tellen uit door je mond.', l:['Zittend','Zittend, ogen dicht','Liggend','Liggend, 4 tellen in en 8 tellen uit','Liggend, 4 in, 4 vast, 8 uit']}
 ];
 const EXBY = Object.fromEntries(EX.map(e => [e.id, e]));
@@ -1133,9 +1133,18 @@ const STRETCH = ['hamstring','kuitrek','bovenbeen','borst','katkoe','billen','ru
 // Ze blijven in EX staan voor de geschiedenis en onderbroken trainingen.
 const OFF = new Set(['kever','beenheffen','schaats','mountain','armcirkel','heup','heupbuiger','jack','burpee']);
 // Oefeningen waarbij je per been of kant telt (die duren langer) en oefeningen die je vasthoudt (zonder herhalingen).
-const PERLEG = new Set(['zijbeen','achterbeen','uitval','step','binnenbeen']);
+// Wisselen van kant. side = halverwege wisselen: de app zegt "Wissel van kant" en de figuur spiegelt; true of een lijst van niveaus.
+// alt = om en om: de figuur wisselt zelf bij elke herhaling en de app zegt halverwege niets over wisselen.
+const atLevel = (v, L) => v === true || (Array.isArray(v) && v.includes(L));
+const isSide = (e, L = lvl(e.c)) => atLevel(e.side, L);
+const stepSide = st => isSide(st.ex, st.L);
+const sideText = (e, L) => isSide(e, L) ? ' · halverwege wisselen' : atLevel(e.alt, L) ? ' · om en om' : '';
+// Uitleg (h); op niveau 1 heeft een oefening soms een andere houding (h1), met een eigen opname.
+const uitleg = (e, L = lvl(e.c)) => L === 1 && e.h1 ? e.h1 : e.h;
+const PERLEG = new Set(['uitval']);
 const HOLD = new Set(['muurzit','plank','zijplank','schouderblad','vogelhond','rugstrek']);
-const repsText = e => CATKEY[e.c] !== 'kracht' || HOLD.has(e.id) ? '' : `Doel: 8 tot 12 herhalingen${PERLEG.has(e.id) ? ' per been' : ''}. Klaar? Dan rust.`;
+const perLeg = (e, L = lvl(e.c)) => isSide(e, L) || (PERLEG.has(e.id) && !e.side);
+const repsText = (e, L) => CATKEY[e.c] !== 'kracht' || HOLD.has(e.id) ? '' : `Doel: 8 tot 12 herhalingen${perLeg(e, L) ? ' per been' : ''}. Klaar? Dan rust.`;
 // Waar de oefening zelf vandaan komt. Een ~ betekent: verwant aan een oefening uit die bron.
 const SRC = {
   stoel:'Otago-programma, NHS', squat:'Growing Stronger (Tufts University)', kuit:'Otago-programma, NHS', zijbeen:'Otago-programma', achterbeen:'National Institute on Aging',
@@ -1166,6 +1175,7 @@ const PLANS = {
    Bij elke release: zet een nieuwe regel bovenaan en verhoog het cachenummer in sw.js naar hetzelfde getal (een test bewaakt dat).
    at = datum en tijd van livegang, Nederlandse tijd. */
 const RELEASES = [
+  {v:25, at:'2027-01-01T13:39', t:'Alle oefeningen nagelopen: tekst en beeld passen nu bij elkaar op jouw niveau. Halverwege wisselen hoor je nu altijd, en bij om en om staat dat erbij.'},
   {v:24, at:'2027-01-01T12:27', t:'Je hartslaggrens stel je nu zelf in bij Live hartslag. De waarschuwing komt al na 3 seconden boven je grens.'},
   {v:23, at:'2027-01-01T12:11', t:'Live hartslag tijdens de training via Bluetooth (Chrome of Edge), met een waarschuwing en een pauze boven je grens.'},
   {v:22, at:'2027-01-01T12:01', t:'Versienummer en releasedatum zichtbaar in de app, met dit overzicht.'},
@@ -1378,7 +1388,7 @@ function buildWorkout(date) {
     // Eerst balans (1 set), daarna de conditie.
     if (plan.pre) {
       const pre = arrange(plan.pre.map(([cat, n]) => pick(cat, n)), prev);
-      parts.push({label:'Balans', steps: pre.map(e => ({ex:e, dur: e.side ? 60 : 40, rest:10, L:lvl(e.c)}))});
+      parts.push({label:'Balans', steps: pre.map(e => ({ex:e, dur: isSide(e) ? 60 : 40, rest:10, L:lvl(e.c)}))});
       prev = pre[pre.length - 1];
     }
     const cardioDay = plan.blocks.every(([c]) => c === 'cardio'), C = CARDIO[cardioLvl()];
@@ -1395,7 +1405,7 @@ function buildWorkout(date) {
       const steps = chosen.map(e => {
         const k = CATKEY[e.c], L = lvl(e.c), plus = limited ? 0 : bonus(e.c);
         if (k === 'conditie') return {ex:e, dur: (cardioDay ? C.w : 45) + plus + (goals.has('afvallen') && !limited ? 5 : 0), rest: (cardioDay ? C.p : REST[L]) + SAFE.restPlus, L};
-        return {ex:e, dur: (PERLEG.has(e.id) || e.side ? 60 : WORK[L]) + plus, rest: REST[L] + SAFE.restPlus, L};
+        return {ex:e, dur: (perLeg(e, L) ? 60 : WORK[L]) + plus, rest: REST[L] + SAFE.restPlus, L};
       });
       steps[steps.length - 1].rest = r < rounds ? (cardioDay && !SAFE.restPlus ? 30 : 90) : 0;
       steps[steps.length - 1].restLabel = r < rounds ? 'Even pauze. Drink wat water.' : '';
@@ -1406,7 +1416,7 @@ function buildWorkout(date) {
   const soepel = goals.has('soepel');
   const cool = pick('souplesse', soepel ? 5 : 3, STRETCH.filter(id => !used.has(id)));
   const lastSteps = parts[parts.length - 1].steps;
-  const coolSteps = arrange([cool], lastSteps[lastSteps.length - 1].ex).map(e => ({ex:e, dur: e.side ? 60 : soepel ? 50 : 40, rest:5}));
+  const coolSteps = arrange([cool], lastSteps[lastSteps.length - 1].ex).map(e => ({ex:e, dur: isSide(e) ? 60 : soepel ? 50 : 40, rest:5}));
   coolSteps.push({ex:EXBY.adem, dur:60, rest:0});
   parts.push({label:'Cooling-down', steps: coolSteps});
   // Overgangen tussen delen
@@ -1541,10 +1551,11 @@ const S = {
   rust: ['vast-rust', 'Rust.'], hierna: ['vast-hierna', 'Hierna:'], tien: ['vast-nog-tien', 'Nog tien seconden.'],
   wissel: ['vast-wissel', 'Wissel van kant.'], verder: ['vast-verder', 'Verder.'], klaar: ['vast-klaar', 'Goed gedaan! De training is klaar.']
 };
-const AANM = [['aanm-1', 'Goed bezig!'], ['aanm-2', 'Halverwege. Hou vol!'], ['aanm-3', 'Mooi zo, ga zo door.'], ['aanm-4', 'Je doet het hartstikke goed.']];
+// Geen zin met 'halverwege': die hoor je alleen als je echt van kant moet wisselen.
+const AANM = [['aanm-1', 'Goed bezig!'], ['aanm-3', 'Mooi zo, ga zo door.'], ['aanm-4', 'Je doet het hartstikke goed.']];
 const sOef = e => ['oef-' + e.id, e.n + '.'];
 const sSec = n => ['sec-' + n, n + ' seconden.'];
-const sUitleg = e => ['uitleg-' + e.id, e.h];
+const sUitleg = (e, L = lvl(e.c)) => L === 1 && e.h1 ? ['uitleg-' + e.id + '-1', e.h1] : ['uitleg-' + e.id, e.h];
 function sLabel(l) {
   if (l === 'Balans') return ['deel-kern', 'Kern.']; // geen eigen opname
   if (l === 'Even pauze. Drink wat water.') return ['vast-pauze-water', l];
@@ -1727,6 +1738,15 @@ function load3D() {
   return P3.loading;
 }
 function park3D() { if (P3.p) { P3.p.sleep(true); P3.p.pause(true); } if (P3.host) { P3.host.classList.add('p3-park'); document.body.appendChild(P3.host); } }
+// Beweging die bij de tekst van het niveau hoort (niveau 1 t/m 5; 0 = de gewone beweging van de oefening).
+const LEVEL3D = {
+  stoel:[1], squat:[1,2,0,0,5], kuit:[1,0,3,4,5], zijbeen:[1], achterbeen:[0,2,2,4,5], uitval:[0,0,0,4,5], step:[0,0,0,4,4], brug:[0,0,3,3,3], muurzit:[2,2,0,0,5],
+  binnenbeen:[1], pushup:[1,2,3], armheffen:[1], druk:[1], dip:[0,0,0,4,4], schouderblad:[1,0,3,4], knieheffen:[0,2,0,4,5], draaien:[0,2,2,2], plank:[1,1,3,0,5],
+  vogelhond:[1,0,0,4], zijbuig:[0,2,2,2], zijplank:[1,2,2,0,5], rugstrek:[1,2], marcheren:[1,0,3], hielen:[1], boksen:[1], knieelleboog:[1],
+  eenbeen:[1,1], tandem:[1], klok:[1], bovenbeen:[1,1], katkoe:[1], schouderrol:[0,0,0,4,4], adem:[0,0,3,3,3]
+};
+const anim3D = (e, L = lvl(e.c)) => { const v = LEVEL3D[e.id] && LEVEL3D[e.id][L - 1]; return v ? e.id + v : e.id; };
+const phLevel = e => { const ph = player && player.phases[player.i]; return ph && ph.step.ex === e && ph.step.L || lvl(e.c); };
 const animSpeed = e => lvl(e.c) >= 4 && CATKEY[e.c] === 'conditie' ? (lvl(e.c) === 5 ? 1.35 : 1.2) : 1;
 function stopAnim() { if (player && player.anim) { player.anim.stop(); player.anim = null; } }
 function mountSvg(e) {
@@ -1747,7 +1767,7 @@ async function mount3D(e, key) {
     setMirror(b) { this.mirror = b; p.setMirror(b).catch(err => console.warn(err)); } };
   player.anim = anim;
   anim.mirror = wantMirror();
-  try { await p.show(e.id, figKind(), { mirror: anim.mirror }); } catch (err) { console.warn(err); }
+  try { await p.show(anim3D(e, phLevel(e)), figKind(), { mirror: anim.mirror }); } catch (err) { console.warn(err); }
   if (wait) wait.remove();
   if (player && player.anim === anim) p.pause(!!player.paused);
 }
@@ -1756,7 +1776,7 @@ async function mount3D(e, key) {
 function wantMirror() {
   if (!player) return false;
   const ph = player.phases[player.i];
-  if (!ph || ph.type !== 'work' || !ph.step.ex.side) return false;
+  if (!ph || ph.type !== 'work' || !stepSide(ph.step)) return false;
   const ms = player.paused ? player.remaining : player.end - Date.now();
   return Math.max(0, Math.ceil(ms / 1000)) <= Math.floor(ph.dur / 2);
 }
@@ -1769,7 +1789,7 @@ function syncMirror() {
 }
 function setAnim(e) {
   const slot = $('#anim-slot'); if (!slot || !player) return;
-  const key = e.id + ':' + figKind() + ':' + animOn;
+  const key = e.id + ':' + phLevel(e) + ':' + figKind() + ':' + animOn;
   if (player.animKey === key) return;
   player.animKey = key;
   stopAnim();
@@ -2160,8 +2180,8 @@ function tick() {
   const left = Math.max(0, Math.ceil(msLeft / 1000));
   if (ph.type === 'work') {
     if (left === 10 && ph.dur >= 25 && !player.said[10]) { player.said[10] = 1; say([S.tien]); }
-    if (ph.step.ex.side && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say([S.wissel]); }
-    else if (!ph.step.ex.side && ph.dur >= 40 && ['kracht', 'conditie'].includes(CATKEY[ph.step.ex.c]) && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say([AANM[Math.floor(Math.random() * AANM.length)]]); }
+    if (stepSide(ph.step) && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say([S.wissel]); }
+    else if (!stepSide(ph.step) && ph.dur >= 40 && ['kracht', 'conditie'].includes(CATKEY[ph.step.ex.c]) && left === Math.floor(ph.dur / 2) && !player.said.half) { player.said.half = 1; say([AANM[Math.floor(Math.random() * AANM.length)]]); }
   }
   if (left <= 3 && left >= 1 && !player.said['b' + left]) { player.said['b' + left] = 1; beep(left === 1 ? 740 : 620, 0.12); }
   updateTimer(left, ph.dur);
@@ -2203,9 +2223,9 @@ function drawPlayer() {
           <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
         </div>
         <div class="pl-text">
-          <div class="level-box">${k === 'conditie' ? '' : `Niveau ${L}: `}${esc(e.l[L - 1])}${e.side ? ' · halverwege wisselen' : ''}</div>
-          ${repsText(e) ? `<p class="how"><b>${esc(repsText(e))}</b></p>` : ''}
-          <p class="how">${esc(e.h)}</p>
+          <div class="level-box">${k === 'conditie' ? '' : `Niveau ${L}: `}${esc(e.l[L - 1])}${sideText(e, L)}</div>
+          ${repsText(e, L) ? `<p class="how"><b>${esc(repsText(e, L))}</b></p>` : ''}
+          <p class="how">${esc(uitleg(e, L))}</p>
           ${srcText(e) ? `<p class="muted" style="font-size:.85rem;margin:4px 0 0">${esc(srcText(e))}</p>` : ''}
         </div>
       </div>

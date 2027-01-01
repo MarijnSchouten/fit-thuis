@@ -11,7 +11,7 @@ telt af met gesproken aanwijzingen en laat bij elke oefening een getekende anima
 - Gegevens (profiel, gezondheidsantwoorden, trainingen) staan lokaal in de browser. Alleen wie inlogt om te synchroniseren, bewaart ze ook in de cloud (Supabase, tabel in `tools/supabase.sql`). Inloggen kan alleen op uitnodiging: Supabase > Authentication > Users > Invite user. Via Voortgang maak je een back-up die je op een ander apparaat kunt inlezen (samenvoegen).
 - Voortgang: grafieken, trainingskalender, niveaugeschiedenis, gewicht, mijlpalen, CSV-export.
 - Een dagelijkse herinnering als agenda-afspraak.
-- Installeerbaar op het beginscherm en offline bruikbaar (`manifest.webmanifest`, `sw.js`). Pas bij grote wijzigingen in `3d/` of `muziek/` het cachenummer in `sw.js` aan.
+- Installeerbaar op het beginscherm en offline bruikbaar (`manifest.webmanifest`, `sw.js`). Zet bij elke release een regel met versie, datum en tijd bovenaan `RELEASES` in `index.html` en geef het cachenummer in `sw.js` hetzelfde getal.
 - De animaties worden in de app zelf getekend (SVG); er zijn geen video's of externe diensten nodig.
 - In je profiel kies je of je een man of een vrouw ziet voordoen.
 - Tijdens de training speelt eigen muziek (map `muziek/`) die past bij het trainingsdeel; aan of uit te zetten bovenin of in het profiel.

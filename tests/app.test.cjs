@@ -249,3 +249,32 @@ test('3D werkt met eigen bestanden en de beveiligingsregel blokkeert vreemde adr
   });
   assert.equal(blocked.own, 0); assert.equal(blocked.seen.length, 2);
 });
+
+test('trainingsprogramma: 3 dagen kracht, 3 dagen balans en matige conditie, niets uit OFF', async t => {
+  const run = async pr => { const { p } = await open(t, { profile: pr, history: hist(8) }); return p.evaluate(() => {
+    const out = [];
+    for (let d = 0; d < 28; d++) {
+      const w = buildWorkout(new Date(2026, 11, 21 + d % 7, 12)); store.set('shuffle.' + w.key, 1 + Math.floor(d / 7));
+      const core = w.parts.filter(x => x.label !== 'Warming-up' && x.label !== 'Cooling-down').flatMap(x => x.steps), all = w.parts.flatMap(x => x.steps);
+      out.push({ day: new Date(2026, 11, 21 + d % 7).getDay(), min: w.total / 60, off: all.some(s => OFF.has(s.ex.id)),
+        kracht: new Set(core.filter(s => CATKEY[s.ex.c] === 'kracht').map(s => s.ex.id)).size, balans: core.filter(s => s.ex.c === 'balans').length,
+        cardio: core.filter(s => s.ex.c === 'cardio').reduce((a, s) => a + s.dur + s.rest, 0) / 60, maxL: Math.max(0, ...core.filter(s => s.ex.c === 'cardio').map(s => s.L)),
+        zelfde: all.some((s, i) => i && fam(s.ex) === fam(all[i - 1].ex)) });
+    }
+    return out; }); };
+  const grens = { 1: [8, 12], 2: [10, 14], 3: [16, 22], 4: [22, 27], 5: [27, 33] };
+  for (const L of [1, 2, 3, 4, 5]) {
+    for (const x of await run(prof({ levels: { kracht: L, conditie: L, balans: L, souplesse: L }, answers: { goals: ['soepel'] } }))) {
+      const m = JSON.stringify({ L, ...x });
+      assert.equal(x.off, false, m); assert.equal(x.zelfde, false, m); assert.ok(x.min <= 50, m);
+      if ([1, 3, 5].includes(x.day)) { assert.equal(x.kracht, 8, m); assert.equal(x.cardio, 0, m); }
+      if ([2, 4, 6].includes(x.day)) { assert.equal(x.balans, 4, m); assert.ok(x.cardio >= grens[L][0] && x.cardio <= grens[L][1], m); assert.ok(x.maxL <= 3, m); }
+    }
+  }
+});
+
+test('veilige modus begrenst ook de duur van de conditietraining', async t => {
+  const { p } = await open(t, { profile: prof({ levels: { kracht: 5, conditie: 5, balans: 5, souplesse: 5 }, health: health({ ritme: true }) }), history: hist(8) });
+  const r = await p.evaluate(() => { const s = buildWorkout(new Date()).parts.filter(x => x.label.startsWith('Kern')).flatMap(x => x.steps); return [Math.max(...s.map(x => x.L)), s.reduce((a, x) => a + x.dur, 0) / 60]; });
+  assert.ok(r[0] <= 2); assert.ok(r[1] <= 12);
+});

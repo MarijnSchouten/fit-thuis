@@ -1064,7 +1064,7 @@ const EX = [
   {id:'dip', n:'Triceps dip op stoel', c:'boven', h:'Handen op de zitting naast je billen. Buig je ellebogen en duw je weer omhoog.', l:['Voeten dichtbij','Voeten verder weg','Dieper zakken','Benen gestrekt, diep zakken','Benen gestrekt, voeten op een tweede stoel']},
   {id:'schouderblad', n:'Schouderbladen knijpen', c:'boven', max:4, h:'Trek je schouderbladen naar elkaar toe, houd 3 tellen vast en ontspan.', l:['Zittend','Staand','Armen gestrekt opzij','Armen gestrekt omhoog in een Y-vorm','Voorovergebogen, armen in een Y-vorm met flesjes']},
   {id:'knieheffen', n:'Knie heffen', c:'core', h:'Zit rechtop zonder tegen de leuning te hangen. Til je knie richting borst.', l:['Om en om','Beide knieën tegelijk','Langzaam, 2 tellen boven','Beide knieën tegelijk, zonder je handen','Op de rand van de stoel achterover leunen, beide knieën intrekken en uitstrekken']},
-  {id:'draaien', n:'Romp draaien', c:'core', h:'Zit rechtop, handen gevouwen voor je borst. Draai je romp rustig naar links en rechts.', l:['Zonder gewicht','Met een fles in je handen','In een vlotter tempo','Met een zware fles, voeten net van de grond','Op de grond, achterover leunend, voeten los, fles van links naar rechts']},
+  {id:'draaien', n:'Romp draaien', c:'core', max:4, h:'Zit rechtop, handen gevouwen voor je borst. Draai je romp rustig naar links en rechts.', l:['Zonder gewicht','Met een fles in je handen','In een vlotter tempo','Met een zware fles, voeten net van de grond','Op de grond, achterover leunend, voeten los, fles van links naar rechts']},
   {id:'plank', n:'Plank', c:'core', h:'Steun op je onderarmen en houd je lichaam in een rechte lijn. Blijf rustig ademen.', l:['Tegen het aanrecht, 15 seconden, dan rust','Tegen het aanrecht, hele tijd vasthouden','Handen op de zitting van een stoel','Op de grond, op je onderarmen','Op de grond, afwisselend een voet optillen']},
   {id:'kever', n:'Dode kever', c:'core', h:'Lig op je rug, armen omhoog, knieën gebogen boven je heupen. Strek tegengestelde arm en been.', l:['Alleen armen','Arm en been','Heel langzaam','Heel langzaam, arm en been net boven de grond','Met een fles in je handen, onderrug blijft plat']},
   {id:'vogelhond', n:'Vogel-hond', c:'core', h:'Op handen en knieën. Strek tegengestelde arm en been, rug blijft recht.', l:['Alleen een been','Arm en been','3 tellen vasthouden','Strekken, dan elleboog naar knie','Knieën net van de grond, arm en been strekken']},
@@ -1108,19 +1108,53 @@ const EX = [
 const EXBY = Object.fromEntries(EX.map(e => [e.id, e]));
 const CATKEY = {onder:'kracht', boven:'kracht', core:'kracht', cardio:'conditie', balans:'balans', souplesse:'souplesse'};
 const CATNAME = {kracht:'Kracht', conditie:'Conditie', balans:'Balans', souplesse:'Souplesse'};
-// Werk- en rusttijden per niveau (9-12: korter werk en langere rust dan eerst, voor een veilige opbouw).
-const WORK = {1:30, 2:35, 3:40, 4:45, 5:50};
-const REST = {1:40, 2:30, 3:25, 4:20, 5:15};
-const WARM = ['schouderrol','armcirkel','heup','enkelpols','marcheren','staptik','nek'];
-const STRETCH = ['hamstring','kuitrek','bovenbeen','borst','katkoe','heupbuiger','billen','rugdraai','binnenbeenrek'];
+/* ---------- Trainingsprogramma (1-1-2027) ----------
+   Basis: International Exercise Recommendations in Older Adults (ICFSR), Izquierdo e.a. 2021, J Nutr Health Aging 25(7):824-853.
+   - Kracht: 2-3 dagen per week, 1-3 sets van 8-12 herhalingen voor 8-10 spiergroepen, 1-3 min rust tussen sets van dezelfde oefening
+     (hier een circuit: dezelfde oefening komt pas een ronde later terug). De aparte snelkracht-oefeningen uit de bron zitten niet in de app.
+   - Conditie: 3-7 dagen per week, matig intensief (Borg 12-14), beginnen met 5-10 min en opbouwen naar 20-30 min.
+     Een hoger niveau duurt dus langer en wordt niet zwaarder: de oefenvariant gaat hooguit tot niveau 3.
+   - Balans: 1-7 dagen per week, 1-2 sets van 4-10 oefeningen, steeds minder steun.
+   - Volgorde: kracht, balans, conditie; rekken alleen als cooling-down; warming-up is rustig bewegen.
+   De precieze seconden en de indeling in vijf niveaus zijn een eigen vertaling; de bron geeft daar geen getallen voor.
+   De intensieve intervallen (85-95% van de maximale hartslag) uit de bron zitten bewust niet in de app. */
+const WORK = {1:40, 2:40, 3:45, 4:45, 5:45};
+const REST = {1:40, 2:40, 3:30, 4:30, 5:30};
+// Conditie per niveau: aantal oefeningen, rondes, werktijd en overgang. Ongeveer 10, 12, 18, 24 en 30 minuten.
+const CARDIO = {1:{n:5, r:2, w:45, p:15}, 2:{n:6, r:2, w:45, p:15}, 3:{n:6, r:3, w:50, p:10}, 4:{n:7, r:3, w:60, p:10}, 5:{n:7, r:3, w:75, p:10}};
+const WARM = ['schouderrol','enkelpols','nek','staptik','marcheren'];
+const STRETCH = ['hamstring','kuitrek','bovenbeen','borst','katkoe','billen','rugdraai','binnenbeenrek'];
+// Niet meer in de trainingen: geen erkende bron gevonden, of (jumping jack, burpee) te intensief voor matige conditietraining.
+// Ze blijven in EX staan voor de geschiedenis en onderbroken trainingen.
+const OFF = new Set(['kever','beenheffen','schaats','mountain','armcirkel','heup','heupbuiger','jack','burpee']);
+// Oefeningen waarbij je per been of kant telt (die duren langer) en oefeningen die je vasthoudt (zonder herhalingen).
+const PERLEG = new Set(['zijbeen','achterbeen','uitval','step','binnenbeen']);
+const HOLD = new Set(['muurzit','plank','zijplank','schouderblad','vogelhond','rugstrek']);
+const repsText = e => CATKEY[e.c] !== 'kracht' || HOLD.has(e.id) ? '' : `Doel: 8 tot 12 herhalingen${PERLEG.has(e.id) ? ' per been' : ''}. Klaar? Dan rust.`;
+// Waar de oefening zelf vandaan komt. Een ~ betekent: verwant aan een oefening uit die bron.
+const SRC = {
+  stoel:'Otago-programma, NHS', squat:'Growing Stronger (Tufts University)', kuit:'Otago-programma, NHS', zijbeen:'Otago-programma', achterbeen:'National Institute on Aging',
+  uitval:'NHS', step:'Growing Stronger (Tufts University)', brug:'NHS, Amerikaanse orthopeden (AAOS)', muurzit:"~Wiles en O'Driscoll", binnenbeen:'Amerikaanse orthopeden (AAOS)',
+  pushup:'Growing Stronger (Tufts University), NHS', armheffen:'~National Institute on Aging', curl:'Growing Stronger (Tufts University)', roei:'~Amerikaanse orthopeden (AAOS)',
+  druk:'Growing Stronger (Tufts University)', dip:'NHS', schouderblad:'Amerikaanse orthopeden (AAOS)',
+  knieheffen:'~NHS', draaien:'~NHS', plank:'Amerikaanse orthopeden (AAOS)', vogelhond:'Stuart McGill', zijbuig:'~NHS', zijplank:'Stuart McGill', rugstrek:'Growing Stronger (Tufts University), NHS',
+  marcheren:'NHS, British Heart Foundation', staptik:'British Heart Foundation', hielen:'~NHS', boksen:'~British Heart Foundation', knieelleboog:'~British Heart Foundation', wandelen:'~Otago-programma', trap:'Otago-programma, Izquierdo',
+  eenbeen:'Otago-programma, Izquierdo', koord:'Otago-programma, Izquierdo', tandem:'Otago-programma', verplaatsen:'~Izquierdo', klok:'~Izquierdo', opstalopen:'~Otago-programma',
+  schouderrol:'NHS, British Heart Foundation', nek:'NHS, Otago-programma', hamstring:'NHS, Growing Stronger', kuitrek:'NHS', bovenbeen:'NHS, Growing Stronger', borst:'NHS, Growing Stronger',
+  katkoe:'Stuart McGill', billen:'NHS', rugdraai:'NHS', binnenbeenrek:'NHS', enkelpols:'Otago-programma, British Heart Foundation', adem:'Sylvain Laborde'
+};
+const srcText = e => !SRC[e.id] ? '' : SRC[e.id][0] === '~' ? 'Verwant aan een oefening van: ' + SRC[e.id].slice(1) : 'Oefening uit: ' + SRC[e.id];
+// Blok: [onderdeel, aantal, eventueel een vaste keuzelijst]. Kracht wisselt benen, armen en romp af.
+const KRACHT = [['onder',1,['stoel','squat']], ['boven',1,['pushup','druk','dip']], ['onder',1,['zijbeen','achterbeen','brug','binnenbeen']], ['boven',1,['roei','schouderblad']],
+  ['onder',1,['step','uitval','kuit','muurzit']], ['boven',1,['curl','armheffen']], ['core',2]];
 // 0 = zondag
 const PLANS = {
-  1:{name:'Kracht onderlichaam + balans', blocks:[['onder',5],['balans',3]], rounds:2},
-  2:{name:'Conditie: intervallen', blocks:[['cardio',6]], rounds:3},
-  3:{name:'Kracht bovenlichaam + core', blocks:[['boven',4],['core',3]], rounds:2},
-  4:{name:'Souplesse + balans', blocks:[['balans',4],['souplesse',5]], rounds:1, gentle:true},
-  5:{name:'Kracht hele lichaam', blocks:[['onder',3],['boven',3],['core',2]], rounds:2},
-  6:{name:'Conditie: langer en gelijkmatig', blocks:[['cardio',6]], rounds:3, extra:10, steady:true},
+  1:{name:'Kracht hele lichaam', blocks:KRACHT, rounds:2},
+  2:{name:'Balans + conditie', pre:[['balans',4]], blocks:[['cardio',6]], rounds:3},
+  3:{name:'Kracht hele lichaam', blocks:KRACHT, rounds:2},
+  4:{name:'Balans + conditie', pre:[['balans',4]], blocks:[['cardio',6]], rounds:3},
+  5:{name:'Kracht hele lichaam', blocks:KRACHT, rounds:2},
+  6:{name:'Balans + conditie', pre:[['balans',4]], blocks:[['cardio',6]], rounds:3},
   0:{name:'Herstel: lichte mobiliteit', blocks:[], rounds:0, recovery:true}
 };
 const DAYSHORT = ['zo','ma','di','wo','do','vr','za'];
@@ -1173,7 +1207,9 @@ function goalList() {
 }
 const baseLvl = cat => P().levels[CATKEY[cat]] || 2;
 // Niveau van vandaag: het opgeslagen niveau, maar begrensd door de veiligheidsregels (zie safety()).
-const lvl = cat => { const k = CATKEY[cat], L = baseLvl(cat); if (k === 'balans') return Math.min(SAFE.balCap, L); if (k === 'souplesse') return L; return Math.max(1, Math.min(SAFE.cap, L + SAFE.delta)); };
+const lvl = cat => { const k = CATKEY[cat], L = baseLvl(cat); if (k === 'balans') return Math.min(SAFE.balCap, L); if (k === 'souplesse') return L; return Math.max(1, Math.min(SAFE.cap, k === 'conditie' ? 3 : 5, L + SAFE.delta)); };
+// Duur van de conditietraining: het volle niveau (1-5), ook begrensd door de veiligheidsregels.
+const cardioLvl = () => Math.max(1, Math.min(SAFE.cap, baseLvl('cardio') + SAFE.delta));
 
 /* ---------- Veiligheid (9-12) ----------
    Na een te zware training met hartritmeklachten: de app moet altijd aan de veilige kant blijven.
@@ -1218,7 +1254,7 @@ let SAFE = {cap: 5, balCap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why
 function safety(key) {
   const r = {cap: 5, balCap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
   const done = history.filter(h => h.complete !== false || h.minutes >= 10);
-  if (done.length < 6) { r.high = 0; r.roundsMax = 2; r.why.push('opbouwfase: je eerste 6 trainingen zijn rustiger'); }
+  if (done.length < 6) { r.high = 0; r.roundsMax = 1; r.why.push('opbouwfase: je eerste 6 trainingen zijn rustiger'); }
   const last = history.length ? history[history.length - 1].date : null;
   if (last && (new Date(key + 'T12:00') - new Date(last + 'T12:00')) / 86400000 >= 10) { r.delta = -1; r.high = 0; r.why.push('je hebt meer dan een week niet getraind, dus we beginnen een niveau lager'); }
   if (heartRisk()) { r.cap = Math.min(r.cap, 3); r.high = 0; }
@@ -1285,11 +1321,11 @@ function buildWorkout(date) {
   const goals = new Set(goalList());
   const used = new Set();
   // Hoog-intensieve oefeningen (burpee, mountain climbers, jumping jack, schaatspas): hooguit SAFE.high per training,
-  // nooit op de dag 'langer en gelijkmatig'.
-  let highLeft = plan.steady ? 0 : SAFE.high;
+  // en nu alleen als ze niet in OFF staan.
+  let highLeft = SAFE.high;
   const pick = (cat, n, pool) => {
     const cands = [...new Set((pool || EX.filter(e => e.c === cat)).map(e => typeof e === 'string' ? EXBY[e] : e))]
-      .filter(e => !used.has(e.id) && e.id !== 'adem' && (!e.min || lvl(e.c) >= e.min) && (!e.max || lvl(e.c) <= e.max));
+      .filter(e => !used.has(e.id) && !OFF.has(e.id) && e.id !== 'adem' && (!e.min || lvl(e.c) >= e.min) && (!e.max || lvl(e.c) <= e.max));
     cands.forEach(e => e._k = (usage[e.id] || 0) + rng() * 2 * 86400000);
     cands.sort((a, b) => a._k - b._k);
     // Liefst geen twee varianten van dezelfde beweging in één blok; alleen als er te weinig keus is.
@@ -1303,50 +1339,48 @@ function buildWorkout(date) {
   const parts = [];
   // Warming-up
   const warm = WARM.map(id => EXBY[id]);
-  warm.forEach(e => used.add(e.id));
-  parts.push({label:'Warming-up', steps: warm.map(e => ({ex:e, dur:45, rest:5}))});
+  // De rustige beweegoefeningen uit de warming-up mogen in de conditietraining terugkomen.
+  warm.forEach(e => { if (e.c !== 'cardio') used.add(e.id); });
+  parts.push({label:'Warming-up', steps: warm.map(e => e.c === 'cardio' ? {ex:e, dur:45, rest:5, L:Math.min(2, lvl('cardio'))} : {ex:e, dur:45, rest:5})});
   // Kern
   if (plan.recovery) {
     const extra = pick('souplesse', 4, STRETCH);
     parts.push({label:'Rustige beweging', steps: arrange([extra], warm[warm.length - 1]).map(e => ({ex:e, dur:45, rest:10}))});
   } else {
-    const groups = [];
-    let krachtPlus = goals.has('sterk') ? 1 : 0;
-    plan.blocks.forEach(([cat, n]) => {
-      let m = n;
-      if (CATKEY[cat] === 'kracht' && krachtPlus) { m += krachtPlus; krachtPlus = 0; }
-      if (cat === 'cardio' && goals.has('fit') && lvl(cat) >= 3) m += 1;
-      groups.push(pick(cat, m, cat === 'souplesse' ? EX.filter(e => e.c === 'souplesse' && !WARM.includes(e.id)) : null));
-    });
+    const limited = SAFE.cap < 5 || SAFE.delta < 0;
+    let prev = warm[warm.length - 1];
+    // Eerst balans (1 set), daarna de conditie.
+    if (plan.pre) {
+      const pre = arrange(plan.pre.map(([cat, n]) => pick(cat, n)), prev);
+      parts.push({label:'Balans', steps: pre.map(e => ({ex:e, dur: e.side ? 60 : 40, rest:10, L:lvl(e.c)}))});
+      prev = pre[pre.length - 1];
+    }
+    const cardioDay = plan.blocks.every(([c]) => c === 'cardio'), C = CARDIO[cardioLvl()];
+    const groups = plan.blocks.map(([cat, n, pool]) => pick(cat, cardioDay ? C.n + (goals.has('fit') && C.n < 7 ? 1 : 0) : n, pool));
+    if (!cardioDay && goals.has('sterk')) groups.push(pick('onder', 1));
     // Afvallen: op krachtdagen een extra conditieoefening om de ronde af te sluiten
-    if (goals.has('afvallen') && plan.blocks.some(([c]) => CATKEY[c] === 'kracht')) groups.push(pick('cardio', 1));
-    // Rondes: conditie op niveau 1-2 hooguit 2 rondes; de veiligheidsregels kunnen dat verder beperken.
-    const cardioDay = plan.blocks.every(([c]) => c === 'cardio');
-    const rounds = Math.max(1, Math.min(plan.rounds, SAFE.roundsMax, cardioDay && lvl('cardio') <= 2 ? 2 : 9));
-    // Volgorde: niet dezelfde of een verwante oefening na elkaar, ook niet na de warming-up
+    if (!cardioDay && goals.has('afvallen')) groups.push(pick('cardio', 1));
+    // Rondes: de veiligheidsregels kunnen ze beperken; in de eerste 6 trainingen is het één ronde.
+    const rounds = Math.max(1, Math.min(cardioDay ? C.r : plan.rounds, SAFE.roundsMax));
+    // Volgorde: niet dezelfde of een verwante oefening na elkaar, ook niet na het vorige deel
     // en niet van het einde van een ronde naar het begin van de volgende.
-    const chosen = arrange(groups, warm[warm.length - 1], rounds > 1);
+    const chosen = arrange(groups, prev, rounds > 1);
     for (let r = 1; r <= rounds; r++) {
       const steps = chosen.map(e => {
-        const k = CATKEY[e.c], L = lvl(e.c);
-        const gentle = k === 'balans' || k === 'souplesse';
-        const limited = SAFE.cap < 5 || SAFE.delta < 0;
-        const dur = (gentle ? 40 : WORK[L]) + (limited ? 0 : bonus(e.c)) + (plan.extra && !gentle ? plan.extra : 0) + (k === 'conditie' && goals.has('afvallen') && !limited ? 5 : 0);
-        // Conditie: 10 s extra rust; na een hoog-intensieve oefening minstens 45 s.
-        let rest = gentle ? 10 : REST[L] + (k === 'conditie' ? 10 : 0) + SAFE.restPlus;
-        if (HIGH.has(e.id)) rest = Math.max(rest, 45);
-        return {ex:e, dur, rest, L};
+        const k = CATKEY[e.c], L = lvl(e.c), plus = limited ? 0 : bonus(e.c);
+        if (k === 'conditie') return {ex:e, dur: (cardioDay ? C.w : 45) + plus + (goals.has('afvallen') && !limited ? 5 : 0), rest: (cardioDay ? C.p : REST[L]) + SAFE.restPlus, L};
+        return {ex:e, dur: (PERLEG.has(e.id) || e.side ? 60 : WORK[L]) + plus, rest: REST[L] + SAFE.restPlus, L};
       });
-      steps[steps.length - 1].rest = r < rounds ? 90 : 0;
+      steps[steps.length - 1].rest = r < rounds ? (cardioDay && !SAFE.restPlus ? 30 : 90) : 0;
       steps[steps.length - 1].restLabel = r < rounds ? 'Even pauze. Drink wat water.' : '';
       parts.push({label: rounds > 1 ? `Kern, ronde ${r} van ${rounds}` : 'Kern', steps});
     }
   }
   // Cooling-down
   const soepel = goals.has('soepel');
-  const cool = pick('souplesse', soepel ? 5 : 4, STRETCH.filter(id => !used.has(id)));
+  const cool = pick('souplesse', soepel ? 5 : 3, STRETCH.filter(id => !used.has(id)));
   const lastSteps = parts[parts.length - 1].steps;
-  const coolSteps = arrange([cool], lastSteps[lastSteps.length - 1].ex).map(e => ({ex:e, dur: soepel ? 50 : 40, rest:5}));
+  const coolSteps = arrange([cool], lastSteps[lastSteps.length - 1].ex).map(e => ({ex:e, dur: e.side ? 60 : soepel ? 50 : 40, rest:5}));
   coolSteps.push({ex:EXBY.adem, dur:60, rest:0});
   parts.push({label:'Cooling-down', steps: coolSteps});
   // Overgangen tussen delen
@@ -1486,6 +1520,7 @@ const sOef = e => ['oef-' + e.id, e.n + '.'];
 const sSec = n => ['sec-' + n, n + ' seconden.'];
 const sUitleg = e => ['uitleg-' + e.id, e.h];
 function sLabel(l) {
+  if (l === 'Balans') return ['deel-kern', 'Kern.']; // geen eigen opname
   if (l === 'Even pauze. Drink wat water.') return ['vast-pauze-water', l];
   const m = l.match(/^Kern, ronde (\d+) van (\d+)$/);
   const f = m ? `deel-kern-${m[1]}-van-${m[2]}` : 'deel-' + l.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -1631,6 +1666,7 @@ function renderHome() {
           ${w.parts.map(p => `<div class="part"><h3>${esc(p.label)}</h3><ol>${p.steps.map(s => `<li>${esc(s.ex.n)} <span>${s.dur} s</span></li>`).join('')}</ol></div>`).join('')}
         </div>
       </details>
+      <p class="muted" style="font-size:.9rem">Opbouw volgens de <a href="https://doi.org/10.1007/s12603-021-1665-8" target="_blank" rel="noopener">internationale beweegadviezen voor ouderen</a> (Izquierdo en collega's, 2021). Tijdens de training zie je bij elke oefening de bron.</p>
       <button class="btn-quiet" type="button" id="reshuffle">Andere oefeningen kiezen</button>
     </div>
     <div class="card">
@@ -1642,6 +1678,7 @@ function renderHome() {
         <div class="stat"><b>${st.total}</b><span class="muted">trainingen</span></div>
       </div>
       <div class="field"><span class="muted">Weekdoel: ${weekGoal()} minuten bewegen${st.weekMin >= weekGoal() ? ' · gehaald!' : ''}</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${weekGoal()}" aria-valuenow="${st.weekMin}"><span style="width:${Math.min(100, st.weekMin / weekGoal() * 100)}%"></span></div></div>
+      <p class="muted">Waarvan conditie: ${fmtMin(history.filter(h => new Date(h.date + 'T12:00') >= ws).reduce((a, h) => a + ((h.work && h.work.conditie) || 0), 0))} minuten. Wandel of fiets daarnaast op de meeste dagen 20 tot 60 minuten in een tempo waarbij je nog kunt praten.</p>
       ${history.length ? `<h3>Laatste trainingen</h3><ul class="list">${history.slice(-5).reverse().map(h => `<li><span>${new Date(h.date + 'T12:00').toLocaleDateString('nl-NL', {weekday:'short', day:'numeric', month:'short'})} · ${esc(h.focus)}</span><span>${esc(h.minutes)} min · zwaarte ${esc(h.rpe)}/10</span></li>`).join('')}</ul>` : `<p class="muted">Nog geen trainingen. Na je eerste training zie je hier je voortgang.</p>`}
       <button class="btn-secondary" type="button" id="go-progress">Alle voortgang en grafieken</button>
       ${history.length >= 5 && !syncSession() && (!store.get('lastBackup', null) || (Date.now() - new Date(store.get('lastBackup') + 'T12:00')) > 30 * 86400000) ? `<p class="note">Je gegevens staan alleen in deze browser. Maak af en toe een back-up via <a href="#" id="go-backup">Voortgang</a>.</p>` : ''}
@@ -1802,7 +1839,7 @@ function renderProfile() {
       <fieldset><legend>Muziek tijdens de training</legend><div class="choices">${[['1','Aan'],['0','Uit']].map(([k, t]) => `<label><input type="radio" name="music" id="music-${k}" value="${k}" ${(musicOn ? '1' : '0') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div>
         <p class="muted" style="font-size:.92rem">Bij elk trainingsdeel speelt passende muziek. Tijdens gesproken aanwijzingen klinkt de muziek zachter.</p></fieldset>
       <fieldset><legend>Wat zijn je doelen? <span class="muted" style="font-weight:400">(kies er een of meer)</span></legend><div class="choices">${GOALS.map(([k, t]) => `<label><input type="checkbox" name="goals" id="goal-${k}" value="${k}" ${goalList().includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
-        <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: extra conditieoefening. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
+        <p class="muted" style="font-size:.92rem">Sterker: extra krachtoefening. Fitter: langere conditietraining. Afvallen: langere conditieoefeningen en een extra conditieoefening op krachtdagen. Soepeler: langere cooling-down.</p></fieldset>
       <p class="note">Heb je hart- of longklachten, een blessure of ben je net geopereerd? Overleg dan eerst met je huisarts. Stop direct bij pijn op de borst, hartkloppingen, duizeligheid of scherpe pijn. Houd bij balansoefeningen een stoel of aanrecht binnen handbereik.</p>
       ${profile ? `<p><button class="btn-secondary" type="button" id="pf-health">Gezondheidscheck ${healthDone() ? 'aanpassen' : 'invullen'}</button></p>` : ''}
       <div class="row">
@@ -1980,8 +2017,10 @@ function drawPlayer() {
           <div class="num"><b id="secs">${ph.dur}</b><span>seconden</span></div>
         </div>
         <div class="pl-text">
-          <div class="level-box">Niveau ${L}: ${esc(e.l[L - 1])}${e.side ? ' · halverwege wisselen' : ''}</div>
+          <div class="level-box">${k === 'conditie' ? '' : `Niveau ${L}: `}${esc(e.l[L - 1])}${e.side ? ' · halverwege wisselen' : ''}</div>
+          ${repsText(e) ? `<p class="how"><b>${esc(repsText(e))}</b></p>` : ''}
           <p class="how">${esc(e.h)}</p>
+          ${srcText(e) ? `<p class="muted" style="font-size:.85rem;margin:4px 0 0">${esc(srcText(e))}</p>` : ''}
         </div>
       </div>
       <div class="controls">
@@ -2311,7 +2350,7 @@ function renderProgress(keep) {
       <h2>Minuten per week</h2>
       <p class="muted">De laatste 12 weken. De stippellijn is je weekdoel (${goal} min); groen is een week waarin je dat haalde.</p>
       ${svgBars(bars, goal)}
-      <div class="field"><label for="wg">Weekdoel</label><select id="wg">${[60, 90, 120, 150, 180, 210, 300].map(v => `<option value="${v}" ${v === goal ? 'selected' : ''}>${v} minuten${v === 150 ? ' (beweegrichtlijn)' : ''}</option>`).join('')}</select></div>
+      <div class="field"><label for="wg">Weekdoel</label><select id="wg">${[60, 90, 120, 150, 180, 210, 300].map(v => `<option value="${v}" ${v === goal ? 'selected' : ''}>${v} minuten</option>`).join('')}</select></div>
     </div>
     <div class="card">
       <h2>Trainingskalender</h2>

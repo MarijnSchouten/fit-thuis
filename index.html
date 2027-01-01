@@ -121,7 +121,7 @@ body.training { overflow: hidden; }
 .pl-toggles { display: flex; gap: 6px; }
 .hr-badge { font-weight: 700; font-size: 1.15rem; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 2px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 #hr-go:disabled { opacity: .45; cursor: default; }
-@media (max-width: 480px) { .hr-badge { font-size: 1rem; padding: 2px 8px; } .pl-bar-row { gap: 6px; } .pl-bar-row:has(.hr-badge:not([hidden])) > .muted { display: none; } }
+@media (max-width: 480px) { .hr-badge { font-size: 1rem; padding: 2px 8px; } .pl-bar-row { gap: 6px; } .pl-bar-row:has(.hr-badge:not([hidden])) > .muted { display: none; } .pl-bar-row:has(.hr-badge.high) > .part-label { display: none; } .hr-badge.high { margin-right: auto; } }
 .hr-badge.high { background: #B3261E; color: #fff; }
 .hr-now { font-family: var(--font-head); font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mini { min-height: 36px; padding: 4px 10px; font-size: .8rem; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1.5px solid var(--line); }
@@ -1166,6 +1166,7 @@ const PLANS = {
    Bij elke release: zet een nieuwe regel bovenaan en verhoog het cachenummer in sw.js naar hetzelfde getal (een test bewaakt dat).
    at = datum en tijd van livegang, Nederlandse tijd. */
 const RELEASES = [
+  {v:24, at:'2027-01-01T12:27', t:'Je hartslaggrens stel je nu zelf in bij Live hartslag. De waarschuwing komt al na 3 seconden boven je grens.'},
   {v:23, at:'2027-01-01T12:11', t:'Live hartslag tijdens de training via Bluetooth (Chrome of Edge), met een waarschuwing en een pauze boven je grens.'},
   {v:22, at:'2027-01-01T12:01', t:'Versienummer en releasedatum zichtbaar in de app, met dit overzicht.'},
   {v:21, at:'2027-01-01T11:54', t:'Trainingen volgens de internationale beweegadviezen van Izquierdo en collega\'s (2021). Bij elke oefening staat de bron.'},
@@ -1258,11 +1259,21 @@ function recentAlert() {
   return days < ALERT_DAYS || !a.ok ? Object.assign({}, a, {daysLeft: Math.max(0, Math.ceil(ALERT_DAYS - days))}) : null;
 }
 function todayCheck(key) { const c = store.get('check', null); return c && c.key === key ? c : null; }
-// Maximale hartslag (220 - leeftijd) als richtlijn; 70% in de veilige modus, anders 80%.
-function hrLimit() {
+// Advies: 70% van de maximale hartslag (220 - leeftijd) in de veilige modus, anders 80%.
+function hrAdvice() {
   const age = Number(profile && profile.age); if (!(age >= 16 && age <= 100)) return null;
   const max = 220 - age, pct = (safeMode() || heartRisk() || recentAlert()) ? 0.7 : 0.8;
   return {max, pct, bpm: Math.round(max * pct / 5) * 5};
+}
+// De grens die de app gebruikt: zelf ingesteld (profile.hrMax) of anders het advies. In de rustige periode na gemelde
+// klachten telt een eigen grens alleen als die lager is dan het advies.
+const HR_MIN = 80;
+const hrTop = () => { const a = hrAdvice(); return a ? a.max : 200; };
+function hrLimit() {
+  const a = hrAdvice(), own = Number(profile && profile.hrMax);
+  if (!(own >= HR_MIN)) return a;
+  const bpm = Math.min(own, hrTop());
+  return recentAlert() && a && bpm > a.bpm ? {...a, held: true} : {...a, bpm, own: true};
 }
 // Grenzen voor de training van vandaag.
 let SAFE = {cap: 5, balCap: 5, delta: 0, high: 1, roundsMax: 3, restPlus: 0, why: []};
@@ -1556,12 +1567,12 @@ function beep(freq = 880, len = 0.15) {
    Werkt met elke hartslagmeter die de standaard Bluetooth-hartslagdienst gebruikt, ook een Apple Watch via een app als HeartCast.
    Alleen in browsers met Web Bluetooth (Chrome, Edge), niet in Safari en niet op iPhone of iPad.
    De metingen blijven in het geheugen: ze worden niet in de geschiedenis of de cloud bewaard.
-   Boven de grens (hrLimit): na 10 s een waarschuwing, na 30 s pauzeert de training. */
+   Boven de grens (hrLimit): na 3 s een waarschuwing, na 30 s pauzeert de training. */
 const HR = {device:null, state:'uit', bpm:0, last:0, over:0, warned:0, ignore:false, sum:0, n:0, max:0, msg:''};
-const HR_STALE = 10000, HR_WARN = 10000, HR_PAUSE = 30000;
+const HR_STALE = 10000, HR_WARN = 3000, HR_PAUSE = 30000;
 const hrCan = () => !!navigator.bluetooth;
 const hrFresh = () => HR.state === 'aan' && HR.bpm > 0 && Date.now() - HR.last <= HR_STALE;
-const hrHigh = () => { const l = hrLimit(); return !!l && hrFresh() && HR.bpm >= l.bpm; };
+const hrHigh = () => { const l = hrLimit(); return !!l && hrFresh() && HR.bpm > l.bpm; };
 function hrValue(ev) {
   const v = ev.target.value, b = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1); // bit 0: waarde van 1 of 2 bytes
   if (!b) return;
@@ -1632,29 +1643,60 @@ function hrDraw() {
   const l = hrLimit(), fresh = hrFresh(), b = $('#hr-badge'), now = fresh ? '♥ ' + HR.bpm : '♥ --';
   if (b) {
     b.hidden = HR.state === 'uit' && !HR.msg;
-    b.textContent = now; b.classList.toggle('high', hrHigh() && !HR.ignore);
+    b.textContent = now + (hrHigh() && !HR.ignore ? ' te hoog' : ''); b.classList.toggle('high', hrHigh() && !HR.ignore);
     b.title = HR.state !== 'aan' ? 'Geen verbinding met je hartslagmeter' : !fresh ? 'Geen signaal. Kijk op je Watch.' : l ? 'Je grens is ' + l.bpm : 'Hartslag';
   }
   if ($('#hr-card')) {
     if (player && !player.paused) $('#confirm-slot').innerHTML = '';
     else {
-      const ok = fresh && !hrHigh(), txt = !fresh ? 'Er komt geen hartslag binnen. Kijk op je Watch of de hartslag-app nog loopt.' : ok ? 'Je hartslag is weer onder je grens. Ga verder als je je goed voelt.' : `Blijf rustig staan of ga zitten. Je kunt verder zodra je onder ${l.bpm} bent.`;
+      const ok = fresh && !hrHigh(), txt = !fresh ? 'Er komt geen hartslag binnen. Kijk op je Watch of de hartslag-app nog loopt.' : ok ? 'Je hartslag is niet meer te hoog. Ga verder als je je goed voelt.' : `Blijf rustig staan of ga zitten. Je kunt verder zodra je op ${l.bpm} of lager zit.`;
       $('#hr-card-now').textContent = now; $('#hr-go').disabled = !ok;
       if ($('#hr-card-txt').textContent !== txt) $('#hr-card-txt').textContent = txt;
     }
   }
   const h = $('#hr-home'); if (!h) return;
   const st = HR.state, txt = st === 'aan' ? (fresh ? '' : 'Verbonden. Wachten op je hartslag.') : st === 'bezig' ? 'Verbinden...' : st === 'kwijt' ? 'Verbinding weg. De app probeert het opnieuw.' : HR.msg || 'Verbind je hartslagmeter, of je Apple Watch via de app HeartCast.';
-  $('#hr-home-now').hidden = st !== 'aan'; $('#hr-home-now').textContent = now;
+  $('#hr-home-now').hidden = st !== 'aan'; $('#hr-home-now').textContent = now + (hrHigh() ? ' (boven je grens)' : '');
   if ($('#hr-home-txt').textContent !== txt) $('#hr-home-txt').textContent = txt;
   $('#hr-btn').textContent = st === 'uit' ? 'Hartslag verbinden' : 'Verbinding verbreken'; $('#hr-btn').disabled = st === 'bezig';
 }
 setInterval(() => { if (HR.state !== 'uit') hrCheck(); }, 1000);
+// Eigen grens bewaren in het profiel. Boven het advies vraagt de app eerst om bevestiging.
+function hrSetLimit(v) {
+  const adv = hrAdvice(), inp = $('#hr-lim'), msg = $('#hr-lim-msg');
+  v = Math.round(Number(v)); msg.innerHTML = '';
+  if (!(v >= HR_MIN && v <= hrTop())) { inp.value = (hrLimit() || {bpm: ''}).bpm; msg.innerHTML = `<p class="note">Kies een grens tussen ${HR_MIN} en ${hrTop()}.</p>`; return; }
+  inp.value = v;
+  const save = () => {
+    if (!profile) profile = JSON.parse(JSON.stringify(EXAMPLE));
+    profile.hrMax = v; HR.over = 0; HR.warned = 0; store.set('profile', profile); hrRedraw();
+  };
+  const cur = hrLimit();
+  if (adv && v > adv.bpm && !(cur && cur.own && v <= cur.bpm)) {
+    msg.innerHTML = `<div class="lv-confirm"><p><b>${v} is hoger dan het advies van ${adv.bpm}.</b> De app waarschuwt je dan later. Kies dit alleen als je weet dat deze hartslag goed voor je is, bijvoorbeeld na overleg met je arts.${recentAlert() ? ' Na je gemelde klachten blijft voorlopig het advies gelden.' : ''}</p><div class="row"><button type="button" class="btn-primary" id="hr-yes">Toch ${v} gebruiken</button><button type="button" class="btn-secondary" id="hr-no">Annuleren</button></div></div>`;
+    $('#hr-yes').onclick = save; $('#hr-no').onclick = hrRedraw;
+  } else save();
+}
+function hrRedraw() { const h = $('#hr-home'); if (h) { h.outerHTML = hrCard(); hrWire(); } }
+function hrWire() {
+  if (!$('#hr-btn')) return;
+  $('#hr-btn').onclick = () => HR.state === 'uit' ? hrConnect() : hrOff();
+  const inp = $('#hr-lim'), step = d => hrSetLimit(Math.max(HR_MIN, Math.min(hrTop(), (Number(inp.value) || 120) + d)));
+  $('#hr-min').onclick = () => step(-5); $('#hr-plus').onclick = () => step(5);
+  inp.onchange = () => hrSetLimit(inp.value);
+  if ($('#hr-adv')) $('#hr-adv').onclick = () => { delete profile.hrMax; HR.over = 0; store.set('profile', profile); hrRedraw(); };
+  hrDraw();
+}
 function hrCard() {
-  const l = hrLimit();
+  const l = hrLimit(), adv = hrAdvice();
   return `<div class="card" id="hr-home"><h2>Live hartslag</h2>${hrCan() ? `
       <p class="hr-now" id="hr-home-now" hidden></p><p id="hr-home-txt" role="status"></p>
-      <p class="muted" style="font-size:.92rem">${l ? `Jouw grens is ${l.bpm} slagen per minuut. Kom je daarboven, dan waarschuwt de app. Blijft je hartslag een halve minuut te hoog, dan pauzeert de training.` : 'Vul je leeftijd in bij Profiel. Zonder leeftijd toont de app je hartslag, maar waarschuwt hij niet.'} De metingen worden niet bewaard. De app is geen medisch hulpmiddel: stop ook bij klachten als het getal goed lijkt.</p>
+      <div class="field"><label for="hr-lim">Waarschuw mij boven (slagen per minuut)</label>
+        <div class="lv-adj"><button type="button" class="btn-quiet" id="hr-min" aria-label="Grens 5 lager">−</button><input type="number" id="hr-lim" inputmode="numeric" min="${HR_MIN}" max="${hrTop()}" value="${l ? l.bpm : ''}" style="width:6.5em;text-align:center"><button type="button" class="btn-quiet" id="hr-plus" aria-label="Grens 5 hoger">+</button></div></div>
+      <div id="hr-lim-msg" role="status"></div>
+      <p class="muted" style="font-size:.92rem">${adv ? `Het advies voor jou is ${adv.bpm}: ${Math.round(adv.pct * 100)}% van 220 min je leeftijd.` : 'Vul je leeftijd in bij Profiel voor een advies, of stel zelf een grens in.'}${l && l.held ? ` Je eigen grens (${esc(profile.hrMax)}) geldt pas weer als de rustige periode na je klachten voorbij is.` : ''} ${l ? 'Kom je tijdens de training boven je grens, dan waarschuwt de app na 3 seconden. Blijft je hartslag een halve minuut te hoog, dan pauzeert de training.' : ''}</p>
+      ${l && (l.own || l.held) && adv ? '<button class="btn-quiet" type="button" id="hr-adv">Terug naar het advies</button>' : ''}
+      <p class="muted" style="font-size:.92rem">De metingen worden niet bewaard. De app is geen medisch hulpmiddel: stop ook bij klachten als het getal goed lijkt.</p>
       <button class="btn-secondary" type="button" id="hr-btn"></button>` : `
       <p class="muted">Je hartslag live zien tijdens de training kan in Google Chrome of Microsoft Edge op een computer. In deze browser kan het niet.</p>`}</div>`;
 }
@@ -1811,7 +1853,7 @@ function renderHome() {
     <p class="muted" style="text-align:center;font-size:.92rem;margin:0">Versie ${RELEASES[0].v} · ${releaseDate(RELEASES[0])}<br><button class="btn-quiet" type="button" id="go-about">Over deze app</button></p>
   `;
   $('#go-about').onclick = renderAbout;
-  if ($('#hr-btn')) { $('#hr-btn').onclick = () => HR.state === 'uit' ? hrConnect() : hrOff(); hrDraw(); }
+  hrWire();
   $('#start').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); };
   if (resume) { $('#resume').onclick = () => preCheck(() => startPlayer(resume.w, resume)); $('#resume-new').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); }; }
   if ($('#go-health')) $('#go-health').onclick = () => renderHealth(renderHome);
@@ -1884,7 +1926,7 @@ function preCheck(go) {
       </div>
       <div class="safety-box">
         <p><b>Stop direct</b> bij pijn of druk op de borst, hartkloppingen, duizeligheid, misselijkheid of als je erg benauwd wordt. Gebruik daarvoor de knop <b>Te zwaar of klachten?</b> in de training.</p>
-        <p><b>Praattest:</b> je moet tijdens de oefeningen nog in korte zinnen kunnen praten.${hr ? ` Draag je een hartslagmeter, houd je hartslag dan onder <b>${hr.bpm}</b> slagen per minuut (${Math.round(hr.pct * 100)}% van ongeveer ${hr.max}).` : ''}${profile && profile.health && profile.health.a.medicijn ? ' Je medicijnen kunnen je hartslag beïnvloeden; let dan vooral op hoe je je voelt.' : ''}</p>
+        <p><b>Praattest:</b> je moet tijdens de oefeningen nog in korte zinnen kunnen praten.${hr ? ` Draag je een hartslagmeter, houd je hartslag dan onder <b>${hr.bpm}</b> slagen per minuut (${hr.own ? 'je eigen grens' : `${Math.round(hr.pct * 100)}% van ongeveer ${hr.max}`}).` : ''}${profile && profile.health && profile.health.a.medicijn ? ' Je medicijnen kunnen je hartslag beïnvloeden; let dan vooral op hoe je je voelt.' : ''}</p>
       </div>
       <button class="btn-quiet" type="button" id="pc-back">Terug</button>
     </div>`;
@@ -2013,7 +2055,7 @@ function renderProfile() {
       answers: ans, levels: prev && prev.answers && ['act','run','push','squat','leg','flex'].every(k => prev.answers[k] === ans[k]) ? prev.levels : levels,
       bonus: prev && prev.bonus ? prev.bonus : {kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog: prev ? prev.rpeLog || {} : {},
       weights: prev && prev.weights ? prev.weights : [], levelLog: prev && prev.levelLog ? prev.levelLog : [],
-      health: prev && prev.health, alert: prev && prev.alert, lastUp: prev && prev.lastUp, offer: prev && prev.offer
+      health: prev && prev.health, alert: prev && prev.alert, lastUp: prev && prev.lastUp, offer: prev && prev.offer, hrMax: prev && prev.hrMax
     };
     if (prev && prev.levels && !prev.example) logLevels(prev.levels, 'nieuwe profielantwoorden');
     if (profile.weight) {
@@ -2806,6 +2848,7 @@ function cleanProfile(p) {
     if (Array.isArray(an.goals)) r.answers.goals = an.goals.filter(g => GOALS.some(x => x[0] === g));
   }
   if (p.example) r.example = true;
+  const hm = Math.round(cNum(p.hrMax, HR_MIN, 205, 0)); if (hm) r.hrMax = hm;
   if (cNum(p.updated, 0, 1e14, 0)) r.updated = cNum(p.updated, 0, 1e14, 0);
   if (isObj(p.health) && cDate(p.health.date) && isObj(p.health.a)) {
     const a = {}; HEALTHQ.forEach(([k]) => { a[k] = !!p.health.a[k]; });

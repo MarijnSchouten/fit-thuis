@@ -119,6 +119,11 @@ body.training { overflow: hidden; }
 .pl-bar-row { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
 .pl-bar-row .part-label { margin-right: auto; text-align: left; }
 .pl-toggles { display: flex; gap: 6px; }
+.hr-badge { font-weight: 700; font-size: 1.15rem; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 2px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+#hr-go:disabled { opacity: .45; cursor: default; }
+@media (max-width: 480px) { .hr-badge { font-size: 1rem; padding: 2px 8px; } .pl-bar-row { gap: 6px; } .pl-bar-row:has(.hr-badge:not([hidden])) > .muted { display: none; } }
+.hr-badge.high { background: #B3261E; color: #fff; }
+.hr-now { font-family: var(--font-head); font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mini { min-height: 36px; padding: 4px 10px; font-size: .8rem; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1.5px solid var(--line); }
 .mini[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .pl-title { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
@@ -1161,6 +1166,7 @@ const PLANS = {
    Bij elke release: zet een nieuwe regel bovenaan en verhoog het cachenummer in sw.js naar hetzelfde getal (een test bewaakt dat).
    at = datum en tijd van livegang, Nederlandse tijd. */
 const RELEASES = [
+  {v:23, at:'2027-01-01T12:11', t:'Live hartslag tijdens de training via Bluetooth (Chrome of Edge), met een waarschuwing en een pauze boven je grens.'},
   {v:22, at:'2027-01-01T12:01', t:'Versienummer en releasedatum zichtbaar in de app, met dit overzicht.'},
   {v:21, at:'2027-01-01T11:54', t:'Trainingen volgens de internationale beweegadviezen van Izquierdo en collega\'s (2021). Bij elke oefening staat de bron.'},
   {v:20, at:'2027-01-01T08:30', t:'Inloggen alleen op uitnodiging en een strengere beveiliging.'}
@@ -1546,6 +1552,113 @@ function beep(freq = 880, len = 0.15) {
   } catch (e) {}
 }
 
+/* ---------- Live hartslag (Bluetooth) ----------
+   Werkt met elke hartslagmeter die de standaard Bluetooth-hartslagdienst gebruikt, ook een Apple Watch via een app als HeartCast.
+   Alleen in browsers met Web Bluetooth (Chrome, Edge), niet in Safari en niet op iPhone of iPad.
+   De metingen blijven in het geheugen: ze worden niet in de geschiedenis of de cloud bewaard.
+   Boven de grens (hrLimit): na 10 s een waarschuwing, na 30 s pauzeert de training. */
+const HR = {device:null, state:'uit', bpm:0, last:0, over:0, warned:0, ignore:false, sum:0, n:0, max:0, msg:''};
+const HR_STALE = 10000, HR_WARN = 10000, HR_PAUSE = 30000;
+const hrCan = () => !!navigator.bluetooth;
+const hrFresh = () => HR.state === 'aan' && HR.bpm > 0 && Date.now() - HR.last <= HR_STALE;
+const hrHigh = () => { const l = hrLimit(); return !!l && hrFresh() && HR.bpm >= l.bpm; };
+function hrValue(ev) {
+  const v = ev.target.value, b = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1); // bit 0: waarde van 1 of 2 bytes
+  if (!b) return;
+  HR.bpm = b; HR.last = Date.now();
+  if (player && !player.paused) { HR.sum += b; HR.n++; HR.max = Math.max(HR.max, b); }
+  hrCheck();
+}
+async function hrOpen() {
+  const srv = await HR.device.gatt.connect(), c = await (await srv.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+  c.removeEventListener('characteristicvaluechanged', hrValue); c.addEventListener('characteristicvaluechanged', hrValue);
+  await c.startNotifications();
+  HR.bpm = 0; HR.last = Date.now(); HR.state = 'aan'; HR.msg = ''; hrDraw();
+}
+async function hrConnect() {
+  if (HR.state === 'bezig') return;
+  try {
+    const d = await navigator.bluetooth.requestDevice({filters: [{services: ['heart_rate']}]});
+    if (HR.device && HR.device !== d) { HR.device.removeEventListener('gattserverdisconnected', hrLost); try { HR.device.gatt.disconnect(); } catch (e) {} }
+    if (HR.device !== d) d.addEventListener('gattserverdisconnected', hrLost);
+    HR.device = d; HR.state = 'bezig'; HR.msg = ''; hrDraw();
+    await hrOpen();
+  } catch (e) {
+    HR.state = 'uit';
+    HR.msg = e.name === 'NotFoundError' ? 'Geen hartslagmeter gekozen of gevonden. Staat de hartslag-app open en in beeld op je iPhone?' : 'Verbinden lukte niet. Controleer of Bluetooth aan staat en probeer het opnieuw.';
+    hrDraw();
+  }
+}
+function hrOff() { HR.state = 'uit'; HR.bpm = 0; HR.over = 0; HR.msg = ''; try { HR.device.gatt.disconnect(); } catch (e) {} hrDraw(); }
+// Verbinding weg: 5 minuten lang opnieuw proberen, behalve als je zelf hebt verbroken.
+async function hrLost() {
+  if (HR.state !== 'aan') return;
+  HR.state = 'kwijt'; HR.bpm = 0; HR.over = 0; hrDraw();
+  for (const t0 = Date.now(); HR.state === 'kwijt' && Date.now() - t0 < 300000;) {
+    await new Promise(r => setTimeout(r, 3000));
+    if (HR.state !== 'kwijt') return;
+    try { await hrOpen(); } catch (e) {}
+  }
+  if (HR.state === 'kwijt') { HR.state = 'uit'; HR.msg = 'De verbinding met je hartslagmeter is weggevallen. Verbind opnieuw.'; hrDraw(); }
+}
+function hrCheck() {
+  if (!hrHigh()) HR.over = 0;
+  else {
+    const now = Date.now(); if (!HR.over) HR.over = now;
+    if (player && !player.paused && !HR.ignore) {
+      if (now - HR.over >= HR_PAUSE && player.phases[player.i].type === 'work') hrPause();
+      else if (now - HR.over >= HR_WARN && now - HR.warned >= 20000) { HR.warned = now; beep(440, 0.3); say('Je hartslag is te hoog. Doe rustiger aan.'); }
+    }
+  }
+  hrDraw();
+}
+function hrPause() {
+  togglePause(); HR.warned = Date.now(); beep(440, 0.4);
+  say('Je hartslag blijft te hoog. De training staat op pauze. Haal rustig adem.');
+  $('#confirm-slot').innerHTML = `<div class="card confirm alert-card" id="hr-card"><h3>Je hartslag is te hoog</h3>
+    <p><span class="hr-now" id="hr-card-now"></span></p>
+    <p id="hr-card-txt" role="status"></p>
+    <div class="stack">
+      <button class="btn-primary" type="button" id="hr-go">Verder</button>
+      <button class="btn-danger" type="button" id="hr-hard">Te zwaar of klachten</button>
+      <button class="btn-quiet" type="button" id="hr-wrong">De meting klopt niet, ga door zonder waarschuwing</button>
+    </div></div>`;
+  $('#hr-go').onclick = () => { HR.over = 0; $('#confirm-slot').innerHTML = ''; togglePause(); };
+  $('#hr-hard').onclick = askTooHard;
+  $('#hr-wrong').onclick = () => { HR.ignore = true; $('#confirm-slot').innerHTML = ''; togglePause(); hrDraw(); };
+  hrDraw();
+}
+function hrDraw() {
+  const l = hrLimit(), fresh = hrFresh(), b = $('#hr-badge'), now = fresh ? '♥ ' + HR.bpm : '♥ --';
+  if (b) {
+    b.hidden = HR.state === 'uit' && !HR.msg;
+    b.textContent = now; b.classList.toggle('high', hrHigh() && !HR.ignore);
+    b.title = HR.state !== 'aan' ? 'Geen verbinding met je hartslagmeter' : !fresh ? 'Geen signaal. Kijk op je Watch.' : l ? 'Je grens is ' + l.bpm : 'Hartslag';
+  }
+  if ($('#hr-card')) {
+    if (player && !player.paused) $('#confirm-slot').innerHTML = '';
+    else {
+      const ok = fresh && !hrHigh(), txt = !fresh ? 'Er komt geen hartslag binnen. Kijk op je Watch of de hartslag-app nog loopt.' : ok ? 'Je hartslag is weer onder je grens. Ga verder als je je goed voelt.' : `Blijf rustig staan of ga zitten. Je kunt verder zodra je onder ${l.bpm} bent.`;
+      $('#hr-card-now').textContent = now; $('#hr-go').disabled = !ok;
+      if ($('#hr-card-txt').textContent !== txt) $('#hr-card-txt').textContent = txt;
+    }
+  }
+  const h = $('#hr-home'); if (!h) return;
+  const st = HR.state, txt = st === 'aan' ? (fresh ? '' : 'Verbonden. Wachten op je hartslag.') : st === 'bezig' ? 'Verbinden...' : st === 'kwijt' ? 'Verbinding weg. De app probeert het opnieuw.' : HR.msg || 'Verbind je hartslagmeter, of je Apple Watch via de app HeartCast.';
+  $('#hr-home-now').hidden = st !== 'aan'; $('#hr-home-now').textContent = now;
+  if ($('#hr-home-txt').textContent !== txt) $('#hr-home-txt').textContent = txt;
+  $('#hr-btn').textContent = st === 'uit' ? 'Hartslag verbinden' : 'Verbinding verbreken'; $('#hr-btn').disabled = st === 'bezig';
+}
+setInterval(() => { if (HR.state !== 'uit') hrCheck(); }, 1000);
+function hrCard() {
+  const l = hrLimit();
+  return `<div class="card" id="hr-home"><h2>Live hartslag</h2>${hrCan() ? `
+      <p class="hr-now" id="hr-home-now" hidden></p><p id="hr-home-txt" role="status"></p>
+      <p class="muted" style="font-size:.92rem">${l ? `Jouw grens is ${l.bpm} slagen per minuut. Kom je daarboven, dan waarschuwt de app. Blijft je hartslag een halve minuut te hoog, dan pauzeert de training.` : 'Vul je leeftijd in bij Profiel. Zonder leeftijd toont de app je hartslag, maar waarschuwt hij niet.'} De metingen worden niet bewaard. De app is geen medisch hulpmiddel: stop ook bij klachten als het getal goed lijkt.</p>
+      <button class="btn-secondary" type="button" id="hr-btn"></button>` : `
+      <p class="muted">Je hartslag live zien tijdens de training kan in Google Chrome of Microsoft Edge op een computer. In deze browser kan het niet.</p>`}</div>`;
+}
+
 /* ---------- Schermen ---------- */
 const view = $('#view');
 function catChips(steps) {
@@ -1678,6 +1791,7 @@ function renderHome() {
       <p class="muted" style="font-size:.9rem">Opbouw volgens de <a href="https://doi.org/10.1007/s12603-021-1665-8" target="_blank" rel="noopener">internationale beweegadviezen voor ouderen</a> (Izquierdo en collega's, 2021). Tijdens de training zie je bij elke oefening de bron.</p>
       <button class="btn-quiet" type="button" id="reshuffle">Andere oefeningen kiezen</button>
     </div>
+    ${hrCan() ? hrCard() : ''}
     <div class="card">
       <h2>Deze week</h2>
       <div class="week">${weekHtml}</div>
@@ -1693,9 +1807,11 @@ function renderHome() {
       ${history.length >= 5 && !syncSession() && (!store.get('lastBackup', null) || (Date.now() - new Date(store.get('lastBackup') + 'T12:00')) > 30 * 86400000) ? `<p class="note">Je gegevens staan alleen in deze browser. Maak af en toe een back-up via <a href="#" id="go-backup">Voortgang</a>.</p>` : ''}
     </div>
     ${profile ? `<div class="card"><h2>Jouw niveaus</h2><div class="grid2">${Object.keys(CATNAME).map(k => `<div class="stat"><span class="chip c-${k}" style="align-self:flex-start">${CATNAME[k]}</span><b>Niveau ${profile.levels[k]}</b>${profile.bonus[k] ? `<span class="muted">+${profile.bonus[k]} s per oefening</span>` : ''}<span class="lv-adj"><button type="button" class="btn-quiet" data-lv="${k}" data-d="-1" aria-label="${CATNAME[k]} een niveau lager" ${profile.levels[k] <= 1 ? 'disabled' : ''}>−</button><button type="button" class="btn-quiet" data-lv="${k}" data-d="1" aria-label="${CATNAME[k]} een niveau hoger" ${profile.levels[k] >= 5 ? 'disabled' : ''}>+</button></span></div>`).join('')}</div>${goalList().length ? `<p><b>Doelen:</b> ${goalList().map(k => GOALS.find(g => g[0] === k)[1].toLowerCase()).join(', ')}</p>` : ''}${SAFE.cap < 5 || SAFE.delta < 0 || SAFE.balCap < 5 ? `<p class="note">Vandaag train je voor kracht, conditie en balans op niveau ${lvl('onder')}, ${lvl('cardio')} en ${lvl('balans')} vanwege de veiligheidsregels.</p>` : ''}<p class="muted">Is een training te zwaar, dan gaat het niveau meteen omlaag. Omhoog gaat geleidelijk: hooguit 5 seconden per week langer, en een hoger niveau alleen als jij dat bevestigt. Niveau 1 is voor starters, niveau 5 voor goed getrainde sporters.</p></div>` : ''}
+    ${hrCan() ? '' : hrCard()}
     <p class="muted" style="text-align:center;font-size:.92rem;margin:0">Versie ${RELEASES[0].v} · ${releaseDate(RELEASES[0])}<br><button class="btn-quiet" type="button" id="go-about">Over deze app</button></p>
   `;
   $('#go-about').onclick = renderAbout;
+  if ($('#hr-btn')) { $('#hr-btn').onclick = () => HR.state === 'uit' ? hrConnect() : hrOff(); hrDraw(); }
   $('#start').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); };
   if (resume) { $('#resume').onclick = () => preCheck(() => startPlayer(resume.w, resume)); $('#resume-new').onclick = () => { store.set('resume', null); preCheck(() => startPlayer(buildWorkout(new Date()))); }; }
   if ($('#go-health')) $('#go-health').onclick = () => renderHealth(renderHome);
@@ -1953,6 +2069,7 @@ function startPlayer(w, resume) {
     if (s.rest && i < flat.length - 1) phases.push({type:'rest', dur:s.rest, step:flat[i + 1], label:s.restLabel || (flat[i + 1].part !== s.part ? flat[i + 1].part : '')});
   });
   if (saved) phases = resume.phases.map(ph => ({type: ph.type, dur: ph.dur, step: flat[ph.s], label: ph.label, ...(ph.type === 'work' ? {idx: ph.s} : {})}));
+  Object.assign(HR, {over:0, warned:0, ignore:false, sum:0, n:0, max:0});
   player = {w, phases, flat, i:0, end:0, paused:false, remaining:0, workDone:{kracht:0, conditie:0, balans:0, souplesse:0}, said:{}, explained:{}, timer:null, started:Date.now(), begin:Date.now(), pausedMs:0, pausedAt:0};
   if (resume) { player.workDone = resume.workDone; player.started = Date.now() - resume.elapsed; player.begin = resume.begin || player.started; player.tooHard = resume.tooHard; }
   // na een onderbreking begint de huidige oefening opnieuw, met de aankondiging erbij
@@ -2029,6 +2146,7 @@ function drawPlayer() {
   $('#player-card').classList.toggle('no-anim', !(animOn && hasAnim(e)));
   $('#ph-top').innerHTML = `
       <div class="pl-bar-row"><span class="part-label">${esc(ph.step.part)}</span><span class="muted">${Math.min(doneCount + (ph.type === 'work' ? 1 : 0), totalWork)} van ${totalWork}</span>
+        <span class="hr-badge" id="hr-badge" hidden></span>
         <span class="pl-toggles"><button type="button" class="mini" id="t-voice" aria-pressed="${voiceOn}">Spraak</button><button type="button" class="mini" id="t-music" aria-pressed="${musicOn}">Muziek</button></span></div>
       <div class="bar"><span style="width:${(doneCount / totalWork) * 100}%"></span></div>
       <div class="pl-title"><span class="chip c-${k}">${CATNAME[k]}</span><h1 aria-live="polite">${esc(title)}</h1></div>
@@ -2062,6 +2180,7 @@ function drawPlayer() {
   $('#p-skip').onclick = () => { const p = player.phases[player.i]; if (p.type === 'work') player.workDone[CATKEY[p.step.ex.c]] += Math.round(p.dur - Math.max(0, (player.end - Date.now()) / 1000)); enterPhase(player.i + 1); };
   $('#p-stop').onclick = askStop;
   $('#p-hard').onclick = askTooHard;
+  hrDraw();
   updateTimer(Math.ceil(Math.max(0, player.paused ? player.remaining : player.end - Date.now()) / 1000), ph.dur);
 }
 function updateTimer(left, dur) {
@@ -2154,6 +2273,7 @@ function finishWorkout(complete, opt = {}) {
   const st0 = new Date(p.begin);
   const rec = {date: dayKey(st0), t: `${dayKey(st0)}T${pad(st0.getHours())}:${pad(st0.getMinutes())}:00`, focus: p.w.focus,
     minutes: Math.max(1, Math.round(activeMs(p) / 60000)), work: p.workDone, complete, ex: [...new Set(p.flat.map(s => s.ex.id))], tooHard: !!p.tooHard};
+  if (HR.n) rec.hr = {avg: Math.round(HR.sum / HR.n), max: HR.max}; // alleen voor het eindscherm, zie mkEntry
   player = null;
   if (opt.alert) { hush(); return finishAlert(rec, opt.alert); }
   // Meteen bewaren: sluit je de app op dit scherm, dan kun je de training later alsnog afronden.
@@ -2161,7 +2281,7 @@ function finishWorkout(complete, opt = {}) {
   showFinish(rec);
 }
 function mkEntry(rec, rpe, extra) {
-  const {tooHard, ...e} = rec;
+  const {tooHard, hr, ...e} = rec; // de hartslag wordt niet bewaard
   return Object.assign(e, {rpe, kcal: estKcal(rec.minutes, rpe)}, tooHard ? {tooHard: true} : {}, extra || {});
 }
 // Klachten tijdens of na de training: opslaan, niveaus omlaag en het adviesscherm tonen.
@@ -2184,6 +2304,7 @@ function showFinish(rec) {
         <div class="stat"><b>${fmtMin(workSecs)}</b><span class="muted">min actief</span></div>
         <div class="stat"><b>${usedIds.length}</b><span class="muted">oefeningen</span></div>
       </div>
+      ${rec.hr ? `<p>Hartslag: gemiddeld <b>${esc(rec.hr.avg)}</b>, hoogste <b>${esc(rec.hr.max)}</b> slagen per minuut.</p>` : ''}
       <h2>Had je klachten?</h2>
       <p class="muted">Pijn of druk op de borst, hartkloppingen, een onregelmatige hartslag, duizeligheid of erg benauwd, tijdens of na de training.</p>
       <div class="choices" role="group" aria-label="Klachten"><label><input type="radio" name="sym" value="0"> Nee, geen klachten</label><label><input type="radio" name="sym" value="1"> Ja, ik had klachten</label></div>

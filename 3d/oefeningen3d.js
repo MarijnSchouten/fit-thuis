@@ -161,8 +161,8 @@ function walkPose(F, o = {}) {
   // armzwaai: tegengesteld aan het been dat voor staat
   const lead = ((F.l.x - F.r.x) * fx + (F.l.z - F.r.z) * fz);
   const hand = (sd, sg) => {
-    const sw = -sg * lead * 0.35, side = sg * 0.25;
-    let t = [px + side * lx + (0.04 + sw) * fx, R0Y + ground - 0.03 - (o.low || 0) - 0.02, pz + side * lz + (0.04 + sw) * fz];
+    const sw = -sg * lead * (o.swing || 0.35), side = sg * 0.25;
+    let t = [px + side * lx + (0.04 + sw) * fx, R0Y + ground - 0.03 - (o.low || 0) - 0.02 + (o.swing ? 0.03 + 0.5 * Math.max(0, sw) + 0.25 * Math.max(0, -sw) : 0), pz + side * lz + (0.04 + sw) * fz];
     const r = o.rail;
     if (r && r.side === sd && r.w > 0) {
       const hz = pz + 0.18 * fz, rt = [r.x, r.y(hz) + 0.02, hz];
@@ -248,7 +248,7 @@ export const EX3D = {
     const W = 0.1, ft = (x, z) => ({ x, z, y: 0, yaw: 0 }), Z0 = -0.04, P = 0.34, t = 0.55;
     const w = walkSeq({ l: ft(W, Z0), r: ft(-W, Z0) }, [{ wait: 0.15 },
       { step: 'l', to: ft(W, Z0 + P), t }, { step: 'r', to: ft(-W, Z0 + 2 * P), t }, { step: 'l', to: ft(W, Z0 + 2 * P), t }, { wait: 0.15 },
-      { step: 'r', to: ft(-W, Z0 + P), t }, { step: 'l', to: ft(W, Z0), t }, { step: 'r', to: ft(-W, Z0), t }, { wait: 0.15 }], { lean: 4 });
+      { step: 'r', to: ft(-W, Z0 + P), t }, { step: 'l', to: ft(W, Z0), t }, { step: 'r', to: ft(-W, Z0), t }, { wait: 0.15 }], { lean: 4, swing: 0.95 });
     return { dur: w.t, keys: w.keys.map(([tt, p]) => [tt / w.t, p]) };
   })() },
 
@@ -315,10 +315,8 @@ export const EX3D = {
   eenbeen: { smooth: true, dur: 5, view: 'front', keys: (() => {
     const A = s({ Arm: [0, 0, 18], Fore: [-15, 0, 0] });
     const st = (dx, lf, rf, sw = 0) => mk(A, { pos: [dx, -0.02, 0], root: [0, 0, sw], spine: [0, 0, -sw], feet: { l: lf, r: rf } });
-    const D = [0.02, 0, 0], UP = [-0.05, 0.2, 0.38];
-    return [[0, st(0, D, [-0.02, 0, 0])], [0.06, st(-0.07, D, [-0.02, 0, 0])],
-      [0.14, st(-0.08, UP, [-0.02, 0, 0])], [0.25, st(-0.08, UP, [-0.02, 0, 0], 1.5)], [0.36, st(-0.08, UP, [-0.02, 0, 0], -1.5)],
-      [0.44, st(-0.07, D, [-0.02, 0, 0])], [0.5, st(0, D, [-0.02, 0, 0])]].map(([t, p]) => [t * 2, p]);
+    const UP = [-0.05, 0.2, 0.38], up = sw => st(-0.08, UP, [-0.02, 0, 0], sw); // de voet blijft de hele tijd van de grond
+    return [[0, up(0)], [0.25, up(1.5)], [0.5, up(0)], [0.75, up(-1.5)], [1, up(0)]];
   })() },
 
   kever: { dur: 4.4, props: ['mat'], view: 'side', keys: alt(
@@ -392,15 +390,17 @@ export const EX3D = {
     return out;
   })() },
 
-  // gewicht verplaatsen: eerst van voet naar voet (links, rechts), daarna van voor naar achter; voeten blijven plat op de vloer
-  verplaatsen: { smooth: true, dur: 9, view: 'quarter', keys: (() => {
-    const C = mk(s(HIPS), stance({ w: 0.13, low: 0.03 }));
-    const Lft = mk(s(HIPS), stance({ dx: 0.15, rz: -3, w: 0.13, low: 0.06 }), { spine: [0, 0, -4] });
-    const Rgt = mk(s(HIPS), stance({ dx: -0.15, rz: 3, w: 0.13, low: 0.06 }), { spine: [0, 0, 4] });
-    const Fwd = mk(s(HIPS), stance({ dz: 0.12, rx: 4, w: 0.13, low: 0.04 }), { spine: [2, 0, 0] });
-    const Bck = mk(s(HIPS), stance({ dz: -0.1, rx: -3, w: 0.13, low: 0.05 }), { spine: [-2, 0, 0], neck: [4, 0, 0] });
-    return [[0, C], [0.04, C], [0.12, Lft], [0.17, Lft], [0.25, C], [0.29, C], [0.37, Rgt], [0.42, Rgt], [0.5, C], [0.54, C],
-      [0.62, Fwd], [0.67, Fwd], [0.75, C], [0.79, C], [0.87, Bck], [0.92, Bck], [1, C]];
+  // gewicht verplaatsen: eerst van voet naar voet (links, rechts), daarna met één voet voor: naar de voorste voet en terug
+  verplaatsen: { smooth: true, dur: 11, view: 'quarter', keys: (() => {
+    const W = 0.13, Z = 0.3, h = s(HIPS);
+    const C = mk(h, stance({ w: W, low: 0.03 }));
+    const Lft = mk(h, stance({ dx: 0.15, rz: -3, w: W, low: 0.06 }), { spine: [0, 0, -4] });
+    const Rgt = mk(h, stance({ dx: -0.15, rz: 3, w: W, low: 0.06 }), { spine: [0, 0, 4] });
+    // linkervoet voor: gewicht naar de voorste en weer naar de achterste voet
+    const split = (z, y, pz, px = 0, rx = 0, hiel = 0) => mk(h, { pos: [px, -0.06, pz], root: [rx, 0, 0], feet: { l: [W, z, y], r: [-W, 0.07 * Math.sin(hiel * Math.PI / 180), 0.13 * Math.sin(hiel * Math.PI / 180), hiel] } });
+    const stap = split(Z / 2, 0.06, 0.03, -0.08), mid = split(Z, 0, 0.13), Fwd = split(Z, 0, 0.24, 0.02, 2, 14), Bck = split(Z, 0, 0.03, -0.02, -1);
+    return [[0, C], [0.03, C], [0.1, Lft], [0.14, Lft], [0.2, C], [0.26, Rgt], [0.3, Rgt], [0.36, mk(h, stance({ dx: -0.08, w: W, low: 0.05 }))], [0.4, stap], [0.45, mid],
+      [0.52, Fwd], [0.57, Fwd], [0.65, Bck], [0.69, Bck], [0.77, Fwd], [0.82, Fwd], [0.89, Bck], [0.94, stap], [1, C]];
   })() },
 
   // klok-reiken: staan op één been (licht gebogen), handen in de zij; de andere voet tikt met de tenen de grond aan
@@ -487,12 +487,11 @@ export const EX3D = {
   bovenbeen: { dur: 5.5, view: 'side', floor: false, keys: (() => {
     const B = { pos: [0, -0.005, 0], feet: { r: [0, 0] } }, PO = [0.4, 0, -1];
     // de hand pakt het onderbeen aan de buitenkant, net boven de enkel (hand-IK)
-    const HB = { hands: { l: [0.303, 0.88, 0.047], r: [-0.303, 0.88, 0.047], pole: PO } }, HM = { hands: { l: [0.178, 0.872, -0.05], r: [-0.499, 0.963, 0.096], pole: PO } }, HG = { hands: { l: [0.168, 0.8, -0.13], r: [-0.576, 1.028, 0.118], pole: PO } };
-    const a = { ...B, ...HB }, m = { ...B, ...HM, rArm: [-6, 0, -25], lThigh: [-14, 0, 0], lCalf: [95, 0, 0], lFoot: [15, 0, 0], lArm: [10, 0, -10] };
+    const HG = { hands: { l: [0.168, 0.8, -0.13], r: [-0.576, 1.028, 0.118], pole: PO } };
     const b = { ...B, ...HG, rArm: [-10, 0, -35], rFore: [-10, 0, 0], lThigh: [6, 0, 0], lCalf: [150, 0, 0], lFoot: [40, 0, 0], lArm: [18, 0, -20], lFore: [-5, 0, 0] };
-    const both = { pos: [0, -0.005, 0], feet: { l: [0, 0], r: [0, 0] }, ...HB };
-    const L = [[0.04, mk(both)], [0.12, mk(m)], [0.19, mk(b)], [0.4, mk(b)], [0.46, mk(m)], [0.5, mk(both)]];
-    return [[0, mk(both)], ...L.map(([t, p]) => [t * 2, p])];
+    // rekken is vasthouden: de figuur blijft staan en ademt rustig
+    const adem = { ...b, spine2: [-2, 0, 0], neck: [1, 0, 0] };
+    return [[0, mk(b)], [0.45, mk(adem)], [0.55, mk(adem)], [1, mk(b)]];
   })() },
 
   borst: { dur: 4.4, view: 'side', keys: rep( // handen gevouwen achter de rug, borst naar voren en handen iets omhoog
@@ -638,7 +637,7 @@ export const EX3D = {
   })() },
 
   // marcheren op de plaats: rustig tempo, knieën matig omhoog; de voet rolt af (hiel eerst los, landen op de voorvoet, dan plat); armen zwaaien licht mee
-  marcheren: { smooth: true, dur: 1.3, view: 'quarter', floor: false, keys: (() => {
+  marcheren: { smooth: true, dur: 1.8, view: 'quarter', floor: false, keys: (() => {
     const tbl = [[0, 0, 0], [0.06, 26, 0], [0.14, 20, 0.06], [0.25, 12, 0.105], [0.36, 14, 0.055], [0.44, 12, 0], [0.52, 0, 0], [1, 0, 0]];
     const at = u => { u = ((u % 1) + 1) % 1; let i = 0; while (tbl[i + 1][0] < u) i++; const [u0, p0, a0] = tbl[i], [u1, p1, a1] = tbl[i + 1], t = (u - u0) / (u1 - u0); return [p0 + (p1 - p0) * t, a0 + (a1 - a0) * t]; };
     // enkel t.o.v. de ruststand als de voet om de tenen kantelt (hiel omhoog), plus de hoogte in de lucht
@@ -699,11 +698,11 @@ export const EX3D = {
   })() },
   // enkels en polsen draaien, zittend: de linkervoet net van de grond maakt cirkels, tegelijk draaien beide handen rondjes
   // (halverwege de oefening spiegelt de app de figuur naar de andere voet)
-  enkelpols: { smooth: true, dur: 8, props: ['chair-seat'], view: 'quarter', floor: false, keys: (() => {
+  enkelpols: { smooth: true, dur: 4.4, props: ['chair-seat'], view: 'quarter', floor: false, keys: (() => {
     const N = 32, keys = [];
     for (let i = 0; i < N; i++) {
       const u = i / N, t = 4 * Math.PI * u, left = true, c = Math.cos(t), n = Math.sin(t);
-      const lift = Math.min(1, Math.sin(Math.PI * u) * 3);
+      const lift = 1; // de voet blijft tussentijds van de grond
       const leg = (on) => on ? { Thigh: [-88 - 12 * lift, 0, 6], Calf: [88 - 50 * lift, 0, 0], Foot: [18 * c * lift, 0, 18 * n * lift] } : { Thigh: [-88, 0, 6], Calf: [88, 0, 0], Foot: [0, 0, 0] };
       const L = leg(left), Rg = leg(!left);
       keys.push([u, mk({ pos: [0, -0.385, 0], lThigh: L.Thigh, lCalf: L.Calf, lFoot: L.Foot, rThigh: mir(Rg.Thigh), rCalf: mir(Rg.Calf), rFoot: mir(Rg.Foot),
@@ -764,8 +763,10 @@ Object.assign(EX3D, {
     mk(s(HIPS), chairR), mk(s(HIPS), chairR, { pos: [-0.06, 0, 0], root: [0, 0, 4], spine: [0, 0, 3], neck: [0, 0, -4], lThigh: [0, 0, 30], rThigh: [0, 0, -4], rFoot: [0, 0, 4], lFoot: [0, 0, -10] })) },
   achterbeen2: lerpK(mk(s(HIPS), { pos: [0, -0.012, 0], feet: { l: [0, 0], r: [0, 0] } }),
     mk(s(HIPS), { pos: [-0.04, -0.02, -0.03], root: [10, 0, 0], spine: [-4, 0, 0], neck: [-6, 0, 0], feet: { r: [0, 0] }, lThigh: [34, 0, 0], lCalf: [6, 0, 0], lFoot: [20, 0, 0] }), 0.12, 3.6, { view: 'side', floor: false }),
+  achterbeen3: lerpK(mk(s(HIPS), { pos: [0, -0.012, 0], feet: { l: [0, 0], r: [0, 0] } }), // 2 tellen boven houden
+    mk(s(HIPS), { pos: [-0.04, -0.02, -0.03], root: [10, 0, 0], spine: [-4, 0, 0], neck: [-6, 0, 0], feet: { r: [0, 0] }, lThigh: [34, 0, 0], lCalf: [6, 0, 0], lFoot: [20, 0, 0] }), 0.3, 6, { view: 'side', floor: false }),
   achterbeen4: lerpK(mk(s(HIPS), { pos: [0, -0.015, -0.03], root: [16, 0, 0], neck: [-12, 0, 0], feet: { l: [0, 0], r: [0, 0] } }),
-    mk(s(HIPS), { pos: [-0.04, -0.025, -0.05], root: [24, 0, 0], neck: [-18, 0, 0], feet: { r: [0, 0] }, lThigh: [36, 0, 0], lCalf: [4, 0, 0], lFoot: [20, 0, 0] }), 0.2, 4.2, { view: 'side', floor: false }),
+    mk(s(HIPS), { pos: [-0.04, -0.025, -0.05], root: [24, 0, 0], neck: [-18, 0, 0], feet: { r: [0, 0] }, lThigh: [36, 0, 0], lCalf: [4, 0, 0], lFoot: [20, 0, 0] }), 0.3, 6, { view: 'side', floor: false }),
   achterbeen5: lerpK(mk({ pos: [0, -0.012, 0], feet: { l: [0, 0], r: [0, 0] } }),
     mk(s({ Arm: [-78, 0, 4], Fore: [0, 0, 0] }), { pos: [-0.04, -0.04, -0.1], root: [78, 0, 0], neck: [-26, 0, 0], head: [-8, 0, 0], feet: { r: [0, 0] }, lThigh: [4, 0, 0], lCalf: [3, 0, 0], lFoot: [20, 0, 0] }), 0.1, 4.6, { view: 'side', floor: false }),
   uitval4: { ...EX3D.uitval, bottles: true },
@@ -782,9 +783,16 @@ Object.assign(EX3D, {
     mk(both(0.3, 1.3, 0.62, [1, -0.5, -0.4]), s({ Hand: [-60, 0, 0] }), { pos: [0, -0.05, 0.22], root: [19, 0, 0], neck: [-6, 0, 0], feet: { l: [0, -0.06, 0.03, 14], r: [0, -0.06, 0.03, 14] } }), 0.1, 3.4, { props: ['wall'], view: 'side', floor: false }),
   pushup2: lerpK(mk(both(0.3, 0.98, 0.62, [1, 0, -0.6]), s({ Hand: [-60, 0, 0], Toe: [-25, 0, 0] }), { pos: [0, -0.1, -0.06], root: [28, 0, 0], neck: [-14, 0, 0], feet: { l: [0, -0.47, 0.03, 30], r: [0, -0.47, 0.03, 30] } }),
     mk(both(0.3, 0.98, 0.62, [1, 0, -0.6]), s({ Hand: [-60, 0, 0], Toe: [-30, 0, 0] }), { pos: [0, -0.2, 0.08], root: [40, 0, 0], neck: [-20, 0, 0], feet: { l: [0, -0.47, 0.05, 40], r: [0, -0.47, 0.05, 40] } }), 0.1, 3.4, { props: ['counter'], view: 'side', floor: false }),
-  pushup3: (() => { // op de knieën: knieën op de mat, romp en bovenbenen in één lijn
-    const H = { palmDown: 1, hands: { l: [0.33, 0.042, 0.525], r: [-0.33, 0.042, 0.525], pole: [0.6, 0, -1] } }, LG = s({ Calf: [75, 0, 0], Foot: [30, 0, 0], Thigh: [2, 0, 2] });
-    return lerpK(mk(H, LG, { root: [60, 0, 0], neck: [-22, 0, 0], pos: [0, -0.5, 0.05] }), mk(H, LG, { root: [78, 0, 0], neck: [-20, 0, 0], pos: [0, -0.7, 0.07] }), 0.1, 3.2, { props: ['mat'], view: 'side', floor: false });
+  pushup3: (() => { const maak = (A0, A1, KY, HZ) => { // op de knieën: knieën op de mat, romp en bovenbenen in één lijn
+    const H = { palmDown: 1, hands: { l: [0.33, 0.042, HZ], r: [-0.33, 0.042, HZ], pole: [0.6, 0, -1] } }, KZ = -0.27, LEN = 0.3986;
+    const at = a => { const f = (a + 2) * Math.PI / 180; // a = kanteling van het lichaam; het bekken draait om de vaste knie
+      return mk(H, { sym: { Thigh: [2, 0, 2], Calf: [98 - a, 0, 0], Foot: [0, 0, 0], Toe: [-30, 0, 0] }, root: [a, 0, 0], neck: [-20, 0, 0], pos: [0, KY + LEN * Math.cos(f) - 0.895, KZ + LEN * Math.sin(f)] }); };
+    const keys = [[0, at(A0)], [0.1, at(A0)]];
+    for (let i = 1; i <= 6; i++) keys.push([0.1 + 0.35 * i / 6, at(A0 + (A1 - A0) * (0.5 - 0.5 * Math.cos(Math.PI * i / 6)))]);
+    keys.push([0.55, at(A1)]);
+    for (let i = 1; i <= 6; i++) keys.push([0.55 + 0.4 * i / 6, at(A1 - (A1 - A0) * (0.5 - 0.5 * Math.cos(Math.PI * i / 6)))]);
+    return { dur: 3.2, smooth: true, props: ['mat'], view: 'side', floor: false, keys: keys.concat([[1, at(A0)]]) };
+    }; return { ...maak(56, 77, 0.06, 0.5), vrouw: maak(61, 77, 0.037, 0.45) }; // de vrouw heeft andere verhoudingen
   })(),
   armheffen1: { ...EX3D.armheffen, bottles: false },
   druk1: { ...EX3D.druk, props: ['chair-seat'], floor: false, keys: rep(
@@ -817,8 +825,8 @@ Object.assign(EX3D, {
   })() },
   vogelhond1: { ...EX3D.vogelhond, keys: alt(mk(FOURS()), mk(FOURS(), { rThigh: [0, 0, -3], rCalf: [6, 0, 0] }), mk(FOURS(), { lThigh: [0, 0, 3], lCalf: [6, 0, 0] })) },
   zijbuig2: { ...EX3D.zijbuig, bottles: true },
-  rugstrek1: { ...EX3D.rugstrek, keys: (() => { const A = l => mk({ root: [90, 0, 0], spine: [-l * 0.3, 0, 0], spine1: [-l * 0.4, 0, 0], spine2: [-l * 0.3, 0, 0], neck: [-8 - l * 0.3, 0, 0], sym: { Arm: [0, 0, 12], Fore: [-4, 0, 0], Thigh: [0, 0, 4], Calf: [3, 0, 0], Foot: [50, 0, 0] } }); return rep(A(0), A(22), 0.15); })() },
-  rugstrek2: { ...EX3D.rugstrek, keys: (() => { const A = l => mk({ root: [90, 0, 0], spine: [-l * 0.4, 0, 0], spine1: [-l * 0.4, 0, 0], spine2: [-l * 0.3, 0, 0], neck: [-14 - l * 0.2, 0, 0], sym: { Arm: [-172 + l * 0.4, 0, 14], Fore: [-4, 0, 0], Thigh: [0, 0, 4], Calf: [3, 0, 0], Foot: [50, 0, 0] } }); return rep(A(0), A(30), 0.15); })() },
+  rugstrek1: { ...EX3D.rugstrek, keys: (() => { const A = l => mk({ root: [90, 0, 0], spine: [-l * 0.3, 0, 0], spine1: [-l * 0.4, 0, 0], spine2: [-l * 0.3, 0, 0], neck: [-8 - l * 0.3, 0, 0], sym: { Arm: [l * 0.8, 0, 12], Fore: [-4, 0, 0], Thigh: [-3, 0, 4], Calf: [0, 0, 0], Foot: [50, 0, 0] } }); return rep(A(0), A(22), 0.15); })() },
+  rugstrek2: { ...EX3D.rugstrek, keys: (() => { const A = l => mk({ root: [90, 0, 0], spine: [-l * 0.4, 0, 0], spine1: [-l * 0.4, 0, 0], spine2: [-l * 0.3, 0, 0], neck: [-14 - l * 0.2, 0, 0], sym: { Arm: [-172 + l * 0.4, 0, 14], Fore: [-4, 0, 0], Thigh: [-3, 0, 4], Calf: [0, 0, 0], Foot: [50, 0, 0] } }); return rep(A(0), A(30), 0.15); })() },
   zijplank1: { dur: 4, props: ['wall-side'], view: 'front', floor: false, keys: (() => {
     const B = br => mk({ root: [0, 0, 16], pos: [-0.1, -0.03, 0], spine2: [-br, 0, 0], neck: [0, 0, -6], rArm: [0, 0, -74], rFore: [0, 0, -106], rHand: [0, 0, 0], lArm: [10, 0, 30], lFore: [-60, 0, -110], feet: { l: [0.2, 0], r: [0.24, 0.03] } });
     return [[0, B(0)], [0.45, B(1)], [1, B(0)]];
@@ -827,21 +835,27 @@ Object.assign(EX3D, {
     const B = br => mk({ root: [0, 0, 66], neck: [0, 0, -12], head: [0, 0, -6], spine2: [-br, 0, 0], rArm: [0, 0, -66], rFore: [-90, 0, 0], rHand: [0, 0, 0], lArm: [10, 0, 30], lFore: [-60, 0, -110], lHand: [0, 0, 0], sym: { Thigh: [4, 0, -2], Calf: [88, 0, 0], Foot: [30, 0, 0] } });
     return [[0, B(0)], [0.45, B(1)], [1, B(0)]];
   })() },
-  zijplank5: { ...EX3D.zijplank, dur: 4.4, keys: (() => {
-    const B = d => mk({ root: [0, 0, 74.5 + d], spine: [0, 0, -d * 0.7], spine1: [0, 0, -d * 0.7], neck: [0, 0, -12], head: [0, 0, -6], rArm: [0, 0, -74.5 + d * 0.4], rFore: [-90, 0, 0], rHand: [0, 0, 0], lArm: [10, 0, 30], lFore: [-60, 0, -110], lHand: [0, 0, 0], sym: { Foot: [10, 0, 0] }, lThigh: [0, 0, -4 - d * 0.6], rThigh: [0, 0, 4 - d * 0.6] });
-    return rep(B(0), B(14));
-  })() },
+  zijplank5: (() => { const maak = (D, sp1, a1, a2) => ({ ...EX3D.zijplank, dur: 4.4, smooth: true, keys: (() => {
+    // elleboog en voeten blijven op hun plek; alleen de heup zakt tot net boven de grond en gaat weer omhoog
+    const B = d => mk({ root: [0, 0, 74.5 + d], spine: [0, 0, -sp1 * d], spine1: [0, 0, -sp1 * d], neck: [0, 0, -12 + d * 0.5], head: [0, 0, -6], rArm: [0, 0, -74.5 + a1 * d - a2 * d * d], rFore: [-90, 0, 0], lArm: [10, 0, 30], lFore: [-60, 0, -110],
+      sym: { Thigh: [0, 0, -4], Foot: [10, 0, 0] }, pos: [0, -0.511 - 0.0109 * d, 0] });
+    return [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.55, 0.65, 0.75, 0.85, 0.95, 1].map((u, i) => [u, B(D * [0, 0, 0.15, 0.5, 0.85, 1, 1, 0.85, 0.5, 0.15, 0, 0][i])]);
+  })() }); return { ...maak(17, 1.52, 2.15, 0.014), floor: false, vrouw: { ...maak(13, 1.73, 2.586, 0.0226), floor: true } }; })(),
   ...(() => { // zittend: marcheren, boksen, knie naar elleboog
     const arm = w => ({ lArm: [18 * w, 0, 8], rArm: [-18 * w, 0, -8], lFore: [-75, 0, 0], rFore: [-75, 0, 0] });
     const q = (l, r, w) => mk(SEAT, arm(w), { feet: { l: [0.02, 0.4 - l * 0.4, l, 0], r: [-0.02, 0.4 - r * 0.4, r, 0] } });
     const pole = [0.7, -1, -0.3], G = { l: [0.11, 1.02, 0.22], r: [-0.11, 1.0, 0.2], pole };
     const g = mk(SEAT, { hands: G }), pl = mk(SEAT, { hands: { ...G, l: [0.0, 1.0, 0.68] } }, sp(0, -8, 0), { neck: [0, 8, 0] }), pr = mk(SEAT, { hands: { ...G, r: [0.0, 0.99, 0.68] } }, sp(0, 8, 0), { neck: [0, -8, 0] });
-    const k = (d, l, r) => mk(SEAT, s(HEAD), sp(Math.abs(d) * 14, 13 * d, 5 * d), { neck: [-10 * Math.abs(d), -10 * d, 0], feet: { l: [0.02, 0.4 - l, l, 0], r: [-0.02, 0.4 - r, r, 0] } });
-    return { marcheren1: { dur: 1.8, props: ['chair-seat'], view: 'quarter', floor: false, keys: alt(q(0, 0, 0), q(0.17, 0, 1), q(0, 0.17, -1)) },
+    // ellebogen echt naar de knie aan de andere kant: romp buigt en draait, de arm komt naar voren
+    const el = { rArm: [19.7, 95, -75], rFore: [0, 0, -152.5] }, kn = mk(SEAT, s(HEAD), sp(14, 14, 0), { neck: [4, -7, 0], ...el, feet: { l: [0.02, 0.28, 0.15, 0], r: [-0.02, 0.4] } });
+    const km = mk(SEAT, s(HEAD), sp(14, -14, 0), { neck: [4, 7, 0], lArm: mir(el.rArm), lFore: mir(el.rFore), feet: { r: [-0.02, 0.28, 0.15, 0], l: [0.02, 0.4] } });
+    const k0 = mk(SEAT, s(HEAD));
+    return { marcheren1: { dur: 2.4, props: ['chair-seat'], view: 'quarter', floor: false, keys: alt(q(0, 0, 0), q(0.17, 0, 1), q(0, 0.17, -1)) },
       boksen1: { fist: true, dur: 2.8, props: ['chair-seat'], view: 'quarter', floor: false, keys: EX3D.boksen.keys.map(([t], i) => [t, [g, g, pl, pl, g, g, pr, pr, g, g][i]]) },
-      knieelleboog1: { dur: 3, props: ['chair-seat'], view: 'quarter', floor: false, keys: alt(k(0, 0, 0), k(1, 0.24, 0), k(-1, 0, 0.24)) } };
+      knieelleboog1: { dur: 3, props: ['chair-seat'], view: 'quarter', floor: false, keys: alt(k0, kn, km) } };
   })(),
-  marcheren3: { ...EX3D.marcheren, keys: (() => {
+  staptik3: { ...EX3D.staptik, dur: 2.2 }, // vlot tempo
+  marcheren3: { ...EX3D.marcheren, dur: 2, keys: (() => {
     const arm = w => ({ lArm: [30 * w, 0, 8], rArm: [-30 * w, 0, -8], lFore: [-75, 0, 0], rFore: [-75, 0, 0] });
     const a = mk(s({ Fore: [-75, 0, 0] }), { pos: [0, -0.012, 0], feet: { l: [0, 0], r: [0, 0] } });
     return alt(a, mk(arm(1), { pos: [-0.02, -0.012, 0], lThigh: [-88, 0, 0], lCalf: [88, 0, 0], feet: { r: [0, 0] } }), mk(arm(-1), { pos: [0.02, -0.012, 0], rThigh: [-88, 0, 0], rCalf: [88, 0, 0], feet: { l: [0, 0] } }));

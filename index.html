@@ -1175,6 +1175,7 @@ const PLANS = {
    Bij elke release: zet een nieuwe regel bovenaan en verhoog het cachenummer in sw.js naar hetzelfde getal (een test bewaakt dat).
    at = datum en tijd van livegang, Nederlandse tijd. */
 const RELEASES = [
+  {v:27, at:'2027-01-01T18:07', t:'Teksten, bewegingen en stemopnames van 24 oefeningen verbeterd.'},
   {v:26, at:'2027-01-01T15:06', t:'Nieuwe stemopnames: de namen van de oefeningen klinken nu Nederlands en de uitleg past bij de nieuwe teksten.'},
   {v:25, at:'2027-01-01T13:39', t:'Alle oefeningen nagelopen: tekst en beeld passen nu bij elkaar op jouw niveau. Halverwege wisselen hoor je nu altijd, en bij om en om staat dat erbij.'},
   {v:24, at:'2027-01-01T12:27', t:'Je hartslaggrens stel je nu zelf in bij Live hartslag. De waarschuwing komt al na 3 seconden boven je grens.'},
@@ -1741,9 +1742,9 @@ function load3D() {
 function park3D() { if (P3.p) { P3.p.sleep(true); P3.p.pause(true); } if (P3.host) { P3.host.classList.add('p3-park'); document.body.appendChild(P3.host); } }
 // Beweging die bij de tekst van het niveau hoort (niveau 1 t/m 5; 0 = de gewone beweging van de oefening).
 const LEVEL3D = {
-  stoel:[1], squat:[1,2,0,0,5], kuit:[1,0,3,4,5], zijbeen:[1], achterbeen:[0,2,2,4,5], uitval:[0,0,0,4,5], step:[0,0,0,4,4], brug:[0,0,3,3,3], muurzit:[2,2,0,0,5],
+  stoel:[1], squat:[1,2,0,0,5], kuit:[1,0,3,4,5], zijbeen:[1], achterbeen:[0,2,3,4,5], uitval:[0,0,0,4,5], step:[0,0,0,4,4], brug:[0,0,3,3,3], muurzit:[2,0,0,0,5],
   binnenbeen:[1], pushup:[1,2,3], armheffen:[1], druk:[1], dip:[0,0,0,4,4], schouderblad:[1,0,3,4], knieheffen:[0,2,0,4,5], draaien:[0,2,2,2], plank:[1,1,3,0,5],
-  vogelhond:[1,0,0,4], zijbuig:[0,2,2,2], zijplank:[1,2,2,0,5], rugstrek:[1,2], marcheren:[1,0,3], hielen:[1], boksen:[1], knieelleboog:[1],
+  vogelhond:[1,0,0,4], zijbuig:[0,2,2,2], zijplank:[1,2,2,0,5], rugstrek:[1,2], marcheren:[1,0,3], staptik:[0,0,3,3,3], hielen:[1], boksen:[1], knieelleboog:[1],
   eenbeen:[1,1], tandem:[1], klok:[1], bovenbeen:[1,1], katkoe:[1], schouderrol:[0,0,0,4,4], adem:[0,0,3,3,3]
 };
 const anim3D = (e, L = lvl(e.c)) => { const v = LEVEL3D[e.id] && LEVEL3D[e.id][L - 1]; return v ? e.id + v : e.id; };

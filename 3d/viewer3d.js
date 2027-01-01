@@ -269,9 +269,10 @@ export async function createPlayer(el, opts = {}) {
       q0.clone().multiply(tw.invert()).multiply(q).toArray(v, i);
     }
   }
+  // EX3D[id].vrouw (of .man): eigen versie voor een figuur met andere verhoudingen
   async function buildClip(f, id) {
     let clip;
-    if (EX3D[id] && !CMU[id]) { clip = makeClip(f.rig, EX3D[id], id); if (EX3D[id].bottles) makeFists(f, clip, 1.05); else if (EX3D[id].fist) makeFists(f, clip); }
+    if (EX3D[id] && !CMU[id]) { clip = makeClip(f.rig, EX3D[id][f.kind] || EX3D[id], id); if (EX3D[id].bottles) makeFists(f, clip, 1.05); else if (EX3D[id].fist) makeFists(f, clip); }
     else if (MIXAMO[id]) {
       const m = MIXAMO[id];
       if (!anims[m.anim]) anims[m.anim] = await loadGLB('anim-' + m.anim);

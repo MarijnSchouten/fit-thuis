@@ -1175,6 +1175,7 @@ const PLANS = {
    Bij elke release: zet een nieuwe regel bovenaan en verhoog het cachenummer in sw.js naar hetzelfde getal (een test bewaakt dat).
    at = datum en tijd van livegang, Nederlandse tijd. */
 const RELEASES = [
+  {v:28, at:'2027-01-02T15:26', t:'Voor je eerste training lees je de afspraken over trainen op eigen risico en ga je akkoord. Ze blijven na te lezen onder Over deze app.'},
   {v:27, at:'2027-01-01T18:07', t:'Teksten, bewegingen en stemopnames van 24 oefeningen verbeterd.'},
   {v:26, at:'2027-01-01T15:06', t:'Nieuwe stemopnames: de namen van de oefeningen klinken nu Nederlands en de uitleg past bij de nieuwe teksten.'},
   {v:25, at:'2027-01-01T13:39', t:'Alle oefeningen nagelopen: tekst en beeld passen nu bij elkaar op jouw niveau. Halverwege wisselen hoor je nu altijd, en bij om en om staat dat erbij.'},
@@ -1259,6 +1260,12 @@ const HEALTHQ = [
 ];
 const HEART = ['hart', 'borst', 'ritme', 'duizel', 'medicijn', 'toezicht'];
 const healthDone = () => !!(profile && profile.health && profile.health.date);
+// Trainen op eigen risico: akkoord staat in profile.terms {v, date, t}. Verandert de strekking van de tekst? Verhoog TERMS_V, dan vraagt de app opnieuw akkoord.
+const TERMS_V = 1;
+const TERMS = `<p>Fit Thuis geeft algemene oefeningen en is geen medisch advies of medisch hulpmiddel. De app kan niet beoordelen of een oefening veilig is voor jou, en de hartslagmeting kan afwijken.</p>
+  <p>Je bepaalt zelf of je traint en hoe zwaar. Overleg bij klachten, een aandoening of twijfel eerst met je huisarts. <b>Stop direct</b> bij pijn op de borst, benauwdheid, hartkloppingen of duizeligheid. <b>Bel 112</b> als het ernstig is of niet snel overgaat.</p>
+  <p>De maker is niet aansprakelijk voor letsel of schade, voor zover de wet dat toestaat.</p>`;
+const termsDone = () => !!(profile && profile.terms && profile.terms.v >= TERMS_V);
 const healthYes = () => healthDone() ? HEALTHQ.filter(([k]) => profile.health.a[k]).map(([k]) => k) : [];
 const heartRisk = () => healthYes().some(k => HEART.includes(k));
 const safeMode = () => healthYes().length > 0 && !profile.health.cleared;
@@ -1920,6 +1927,7 @@ function safetyBanner(w) {
 function preCheck(go) {
   // Een training die nog niet is afgerond (zwaarte, klachten) gaat voor: die antwoorden bepalen wat veilig is.
   if (store.get('finish', null)) return showFinish(store.get('finish'));
+  if (!termsDone()) return renderTerms(() => preCheck(go));
   if (!healthDone()) return renderHealth(() => preCheck(go));
   const key = dayKey(new Date()), c = todayCheck(key);
   // Na gemelde klachten: eerst bevestigen dat je met je arts hebt overlegd.
@@ -1973,7 +1981,6 @@ function preCheck(go) {
   });
 }
 
-// Gezondheidscheck (gebaseerd op de PAR-Q). Eén keer 'ja' betekent: eerst overleggen met je huisarts, tot dan de veilige modus.
 function renderAbout() {
   stopPlayer();
   const now = RELEASES[0];
@@ -1982,6 +1989,9 @@ function renderAbout() {
       <h1>Fit Thuis</h1>
       <p><b>Versie ${now.v}</b><br><span class="muted">Uitgebracht op ${releaseDate(now)}</span></p>
       <p>Elke dag een training voor kracht, conditie, balans en souplesse, op jouw niveau. De opbouw volgt de <a href="https://doi.org/10.1007/s12603-021-1665-8" target="_blank" rel="noopener">internationale beweegadviezen voor ouderen</a> van Izquierdo en collega's (2021).</p>
+      <h2>Trainen op eigen risico</h2>
+      ${TERMS}
+      <p class="muted" style="font-size:.92rem">${termsDone() ? `Je ging hiermee akkoord op ${NLDATE(profile.terms.date, {day:'numeric', month:'long', year:'numeric'})}.` : 'Voor je eerste training vraagt de app je akkoord.'}</p>
       <h2>Wat is er nieuw?</h2>
       ${RELEASES.map(r => `<div><h3>Versie ${r.v}</h3><p class="muted" style="font-size:.92rem">${releaseDate(r)}</p><p>${esc(r.t)}</p></div>`).join('')}
       <div class="row"><button class="btn-secondary" type="button" id="about-back">Terug</button></div>
@@ -1989,6 +1999,29 @@ function renderAbout() {
   $('#about-back').onclick = renderHome;
   scrollTo(0, 0);
 }
+// Eenmalig akkoord vóór de eerste training, ook voor bestaande gebruikers.
+function renderTerms(after) {
+  stopPlayer();
+  view.innerHTML = `<form class="card" id="tf">
+      <p class="eyebrow">Voor je begint</p>
+      <h1>Trainen op eigen risico</h1>
+      ${TERMS}
+      <label class="check"><input type="checkbox" id="tf-ok" required> Ik heb dit gelezen en train op eigen risico.</label>
+      <p class="muted" style="font-size:.92rem">Je kunt deze tekst later nalezen onder Over deze app, onderaan het overzicht.</p>
+      <div class="row"><button class="btn-primary" type="submit">Akkoord en verder</button><button class="btn-secondary" type="button" id="tf-back">Terug</button></div>
+    </form>`;
+  $('#tf-back').onclick = renderHome;
+  $('#tf').addEventListener('submit', ev => {
+    ev.preventDefault();
+    if (!$('#tf-ok').checked) return;
+    if (!profile) profile = JSON.parse(JSON.stringify(EXAMPLE));
+    profile.terms = {v: TERMS_V, date: dayKey(new Date()), t: Date.now()};
+    store.set('profile', profile);
+    after();
+  });
+  scrollTo(0, 0);
+}
+// Gezondheidscheck (gebaseerd op de PAR-Q). Eén keer 'ja' betekent: eerst overleggen met je huisarts, tot dan de veilige modus.
 function renderHealth(after) {
   stopPlayer();
   const h = (profile && profile.health) || {a: {}};
@@ -2077,7 +2110,7 @@ function renderProfile() {
       answers: ans, levels: prev && prev.answers && ['act','run','push','squat','leg','flex'].every(k => prev.answers[k] === ans[k]) ? prev.levels : levels,
       bonus: prev && prev.bonus ? prev.bonus : {kracht:0, conditie:0, balans:0, souplesse:0}, rpeLog: prev ? prev.rpeLog || {} : {},
       weights: prev && prev.weights ? prev.weights : [], levelLog: prev && prev.levelLog ? prev.levelLog : [],
-      health: prev && prev.health, alert: prev && prev.alert, lastUp: prev && prev.lastUp, offer: prev && prev.offer, hrMax: prev && prev.hrMax
+      health: prev && prev.health, terms: prev && prev.terms, alert: prev && prev.alert, lastUp: prev && prev.lastUp, offer: prev && prev.offer, hrMax: prev && prev.hrMax
     };
     if (prev && prev.levels && !prev.example) logLevels(prev.levels, 'nieuwe profielantwoorden');
     if (profile.weight) {
@@ -2876,6 +2909,7 @@ function cleanProfile(p) {
     const a = {}; HEALTHQ.forEach(([k]) => { a[k] = !!p.health.a[k]; });
     r.health = {a, date: p.health.date, t: cNum(p.health.t, 0, 1e14, 0), cleared: p.health.cleared === true};
   }
+  if (isObj(p.terms) && cDate(p.terms.date) && cNum(p.terms.v, 1, 1000, 0)) r.terms = {v: cNum(p.terms.v, 1, 1000, 1), date: p.terms.date, t: cNum(p.terms.t, 0, 1e14, 0)};
   if (isObj(p.alert) && cDate(p.alert.date)) r.alert = {date: p.alert.date, t: cNum(p.alert.t, 0, 1e14, 0), when: cStr(p.alert.when), ...(p.alert.ok === true ? {ok: true} : {})};
   if (isObj(p.offer) && Object.hasOwn(CATNAME, p.offer.k)) r.offer = {k: p.offer.k, to: cNum(p.offer.to, 1, 5, 1), date: cDate(p.offer.date)};
   return r;
@@ -2889,7 +2923,7 @@ function cleanData(d) {
     weekgoal: cNum(d.weekgoal, 10, 2000, null), remind: typeof d.remind === 'string' && /^\d\d:\d\d$/.test(d.remind) ? d.remind : null,
     stem: d.stem === 'man' || d.stem === 'vrouw' ? d.stem : null};
 }
-// Gezondheidscheck en klachtmelding: altijd de nieuwste, los van welk profiel wint. Zo verdwijnt een melding niet.
+// Gezondheidscheck, klachtmelding en akkoord op eigen risico: altijd de nieuwste, los van welk profiel wint. Zo verdwijnt een melding niet.
 const newest = (a, b) => { if (!a || !b) return a || b; const x = [a.date, String(a.t || 0).padStart(15, '0')].join(), y = [b.date, String(b.t || 0).padStart(15, '0')].join(); return x === y ? null : x > y ? a : b; };
 function mergeSafety(mine, theirs) {
   const same = {...(mine.alert || {}), ...((mine.alert && mine.alert.ok) || (theirs.alert && theirs.alert.ok) ? {ok: true} : {})};
@@ -2902,6 +2936,8 @@ function mergeSafety(mine, theirs) {
     profile.alert = al;
   }
   if (he) profile.health = he;
+  const te = newest(mine.terms, theirs.terms) || profile.terms;
+  if (te) profile.terms = te;
 }
 // Voegt gegevens van een back-up of van een ander apparaat samen met wat hier staat. Niets gaat verloren:
 // trainingen worden samengevoegd (behalve verwijderde), van het profiel wint de nieuwste versie.

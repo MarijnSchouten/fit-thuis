@@ -28,7 +28,7 @@ const health = (o = {}, rest = {}) => ({ a: { ...NO, ...o }, date: '2026-12-10',
 const prof = (o = {}) => ({ name: 'Test', presenter: 'man', age: '50', length: '180', weight: '80', updated: 1000,
   answers: { act: 3, run: 3, push: 3, squat: 3, leg: 5, flex: 3, goals: ['fit'] },
   levels: { kracht: 3, conditie: 3, balans: 5, souplesse: 3 }, bonus: { kracht: 0, conditie: 0, balans: 0, souplesse: 0 },
-  rpeLog: {}, weights: [], levelLog: [], health: health(), ...o });
+  rpeLog: {}, weights: [], levelLog: [], health: health(), terms: { v: 1, date: '2026-12-10', t: 1 }, ...o });
 const hist = n => Array.from({ length: n }, (_, i) => ({ date: `2026-12-${10 + i}`, t: `2026-12-${10 + i}T08:00:00`, focus: 'Test', minutes: 30, rpe: 5,
   work: { kracht: 600, conditie: 0, balans: 0, souplesse: 0 }, complete: true, ex: ['squat'], kcal: 150 }));
 const session = id => ({ access_token: 'T-' + id, refresh_token: 'R', expires_at: 4e9, email: id + '@voorbeeld.nl', id });
@@ -124,6 +124,7 @@ test('balans wordt begrensd bij duizeligheid en klachten', async t => {
 test('zonder profiel komt eerst de gezondheidscheck en werkt een klachtmelding', async t => {
   const { p, get } = await open(t);
   await p.click('#start');
+  await p.check('#tf-ok'); await p.click('#tf button[type=submit]');
   for (const k of Object.keys(NO)) await p.check(`input[name="h-${k}"][value="0"]`);
   await p.click('#hf button[type=submit]');
   await p.click('[data-v="klacht"]'); await p.click('#al-home');
@@ -399,4 +400,33 @@ test('halverwege klinkt "Wissel van kant" en spiegelt de figuur, alleen bij oefe
     }
     say = echt; return out; });
   for (const [k, [voor, na]] of Object.entries(r)) { assert.equal(voor, false, k); assert.equal(na, ['zijbeen1', 'achterbeen2', 'step1', 'kuit3', 'brug4', 'binnenbeen2'].includes(k), k); }
+});
+
+test('trainen op eigen risico: ook bestaande gebruikers gaan eerst en eenmalig akkoord', async t => {
+  const { p, get } = await open(t, { profile: prof({ terms: undefined }), history: hist(8) });
+  await p.click('#start');
+  assert.match(await p.innerText('#view'), /Trainen op eigen risico/);
+  await p.click('#tf button[type=submit]'); // zonder vinkje
+  assert.ok(await p.$('#tf')); assert.equal((await get('profile')).terms, undefined);
+  await p.click('#tf-back'); await p.click('#start');
+  await p.check('#tf-ok'); await p.click('#tf button[type=submit]');
+  assert.ok(await p.$('[data-v="goed"]'));
+  assert.equal((await get('profile')).terms.date, TODAY);
+  await p.click('#nav-profile'); await p.click('#pf button[type=submit]');
+  assert.equal((await get('profile')).terms.date, TODAY);
+  await p.reload(); await p.click('#start');
+  assert.ok(await p.$('[data-v="goed"]'));
+  await p.click('#pc-back'); await p.click('#go-about');
+  assert.match(await p.innerText('#about'), /niet aansprakelijk[\s\S]*akkoord op 22 december 2026/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('akkoord op eigen risico overleeft synchroniseren met een nieuwer profiel, in beide richtingen', async t => {
+  const terms = { v: 1, date: '2026-12-21', t: 5 };
+  for (const [mine, cloud] of [[terms, undefined], [undefined, terms]]) {
+    const { p, net, get } = await open(t, { profile: prof({ updated: 5000, terms: mine }), history: hist(8), lastSync: 1, session: session('ik') }, { cloud: { profile: prof({ updated: mine ? 9000 : 1000, terms: cloud }) } });
+    await wait(p, () => localStorage.getItem('fit60.dataOwner'));
+    assert.deepEqual((await get('profile')).terms, terms);
+    assert.deepEqual(net.uploads.at(-1).data.profile.terms, terms);
+  }
 });
